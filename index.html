@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>La Carrera</title>
+<meta name="description" content="Juego de fútbol latinoamericano en el navegador: creás tu jugador, entrenás todos los días, cobrás tu sueldo y vas subiendo de división. Una fecha por día a las 21:00 de Argentina.">
+<meta name="theme-color" content="#0b2a1f">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b2a1f;--bg2:#0f3326;--pn:#133b2d;--pn2:#18473a;--ink:#f4f2e8;--mut:#a8c3b5;--ln:rgba(255,255,255,.13);--acc:#ffd23f;--bad:#ff6b5e;--ok:#6fdc95;--blu:#6cb8ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:40px}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,54px)}h2{font-size:28px}h3{font-size:21px;margin-bottom:10px}
+p{margin:0 0 10px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--ln);background:var(--pn2);cursor:pointer;font-weight:600}
+button:hover{background:#215a49}
+button.pri{background:var(--acc);color:#1a1a0a;border-color:transparent}button.pri:hover{background:#ffe070}
+button.sm{min-height:36px;padding:4px 12px;font-size:15px}
+button.no{border-color:var(--bad)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.sel{outline:2px solid var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+select,input{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--ln);background:#0a2219}
+label{display:grid;gap:4px;font-size:15px;color:var(--mut)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(14px,3vw)}
+.mut{color:var(--mut)}.acc{color:var(--acc)}.okc{color:var(--ok)}.badc{color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:18px}
+.big{font-family:"Barlow Condensed",sans-serif;font-size:40px;font-weight:700;line-height:1}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:middle;white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:14px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.w{white-space:normal}
+tr.me td{background:rgba(255,210,63,.14);font-weight:600}
+tr.zp td:first-child{box-shadow:inset 4px 0 var(--ok)}tr.zr td:first-child{box-shadow:inset 4px 0 var(--bad)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:#0a2219;border:1px solid var(--ln);font-size:14px}
+.chip.y{border-color:var(--ok);color:var(--ok)}.chip.n{border-color:var(--bad);color:var(--bad)}.chip.a{border-color:var(--acc);color:var(--acc)}
+.bar{height:10px;border-radius:99px;background:#0a2219;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.bar.e i{background:var(--ok)}.bar.lo i{background:var(--bad)}
+header.top{background:#05150f;border-bottom:1px solid var(--ln)}
+header.top .in{display:flex;align-items:center;gap:12px;padding-block:10px;flex-wrap:wrap}
+.logo{font-family:"Barlow Condensed",sans-serif;font-size:28px;font-weight:700;letter-spacing:.5px}
+.logo b{color:var(--acc)}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg2);border-bottom:1px solid var(--ln)}
+nav.tabs .in{display:flex;gap:4px;overflow-x:auto;padding-block:6px}
+nav.tabs button{background:transparent;border-color:transparent;white-space:nowrap;padding:6px 12px}
+nav.tabs button.on{background:var(--pn2);border-color:var(--ln);color:var(--acc)}
+.live{background:var(--bad);color:#fff;border-radius:99px;padding:2px 10px;font-size:13px;font-weight:700;animation:pul 1.4s infinite}
+@keyframes pul{50%{opacity:.6}}
+main{padding-top:18px}
+.me-hero{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.atr{display:grid;grid-template-columns:150px 1fr 60px;gap:8px;align-items:center;margin:6px 0}
+.atr .v{text-align:right;font-variant-numeric:tabular-nums}
+.train{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.train button{display:grid;text-align:left;gap:0;padding:8px 12px}
+.train button small{color:var(--mut);font-weight:500}
+.score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;text-align:center}
+.score .g{font-family:"Barlow Condensed",sans-serif;font-size:56px;font-weight:700}
+.ev{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--ln)}
+.ev .m{width:38px;flex:none;color:var(--mut);font-variant-numeric:tabular-nums;text-align:right}
+.ev.yo{background:rgba(255,210,63,.12);border-radius:8px}
+.ev.gol{font-weight:700}
+.pitch{background:repeating-linear-gradient(180deg,#14532d 0 40px,#166534 40px 80px);border-radius:14px;padding:14px 8px;display:grid;gap:14px;border:2px solid rgba(255,255,255,.25)}
+.pitch .ln{display:flex;justify-content:space-around;gap:6px;flex-wrap:wrap}
+.pc{background:rgba(0,0,0,.45);border-radius:10px;padding:4px 8px;text-align:center;font-size:13px;line-height:1.25;min-width:84px}
+.pc b{display:block;font-size:14px}.pc.h{background:rgba(255,210,63,.85);color:#1a1a0a}.pc.yo{outline:2px solid #fff}
+.shirt{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;border:2px solid}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#05150f;border:1px solid var(--acc);color:var(--ink);padding:12px 18px;border-radius:12px;z-index:40;max-width:min(92vw,520px);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.toast.err{border-color:var(--bad)}
+.opts{display:flex;gap:6px;flex-wrap:wrap}
+.opts button{min-height:38px;padding:4px 10px}
+.sw{width:30px;height:30px;border-radius:50%;padding:0;min-height:0;border:2px solid var(--ln)}
+.it{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--ln)}
+.it:last-child{border-bottom:0}
+.news li{margin:4px 0}.news{padding-left:18px;margin:0}
+.badge{font-size:13px;color:#1a1a0a;background:var(--acc);border-radius:6px;padding:0 6px;font-weight:700}
+@media(max-width:600px){.atr{grid-template-columns:110px 1fr 52px}.score .g{font-size:42px}th,td{padding:6px 5px}}
+</style>
+</head>
+<body>
+<div id="app"><div class="wrap" style="padding-block:40px"><h1>La Carrera</h1><p class="mut">Cargando…</p></div></div>
+<script src="motor.js"></script>
+<script>
+(function(){
+'use strict';
+const M = window.Motor;
+const KEY = 'lacarrera_local_v1';
+const DAY = M.DAY;
+const VEL = 6000, VEL_RAPIDA = 400; // milisegundos por minuto de juego (normal: 9 minutos el partido; prueba: 36 segundos)
+const S = { view: 'inicio', ligaCo: null, ligaDv: null, toast: null, crear: { pos: 'DEL', look: { piel: 1, pelo: 0, cpelo: 0, barba: 0 }, dorsal: 9, pais: 'ar' } };
+let G = null;
+
+// ===================== utilidades de pantalla =====================
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fm = v => '$ ' + Math.round(v).toLocaleString('es-AR');
+const dec = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
+const $ = s => document.querySelector(s);
+function toast(t, err) { S.toast = { t, err, until: Date.now() + 3800 }; drawToast() }
+function drawToast() { let el = $('#toast'); if (!S.toast || Date.now() > S.toast.until) { if (el) el.remove(); return } if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el) } el.className = 'toast' + (S.toast.err ? ' err' : ''); el.textContent = S.toast.t }
+const dur = ms => { if (ms <= 0) return 'ahora'; const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m}:${String(x).padStart(2, '0')}` };
+
+// ===================== partida local =====================
+function guardar() { try { localStorage.setItem(KEY, JSON.stringify(G)) } catch (e) { toast('No se pudo guardar la partida en este navegador.', 1) } }
+function cargar() { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); if (x && x.v === 1 && x.ligas) return x } catch { } return null }
+function nuevoMundo() {
+  const seed = 'local-' + Date.now().toString(36);
+  const ligas = {}; M.PAISES.forEach(p => ligas[p.id] = M.crearLiga(seed, p.id));
+  return { v: 1, seed, inicio: M.proxima21(Date.now()), adel: 0, yo: null, pais: null, ligas };
+}
+const L = () => G.ligas[G.pais];
+const yo = () => G.yo && L() ? L().hum[G.yo] : null;
+const horaFecha = n => G.inicio + (n - 1 - G.adel) * DAY; // a qué hora se juega la fecha número n
+function botsJuegan(Lg) { // jugadores de prueba: simulan personas que entran todos los días
+  Object.values(Lg.hum).forEach(h => {
+    if (!h.bot) return; const r = M.rng(Lg.seed, 'bot', h.uid, Lg.total), p = Lg.pl[h.pid];
+    if (r() < .12) return; // a veces faltan
+    if (h.en < 40 || p.les) M.accion(Lg, h.uid, { t: 'descansar' });
+    else M.accion(Lg, h.uid, { t: 'entrenar', atr: M.ATR[h.pos][Math.floor(r() * 5)][0] });
+    if (!h.it.ent && h.plata > 3000) M.accion(Lg, h.uid, { t: 'comprar', id: 'e1' });
+    if (!h.it.bot && h.plata > 6000) M.accion(Lg, h.uid, { t: 'comprar', id: 'b1' });
+    if (h.ofertas.length && r() < .6) M.accion(Lg, h.uid, { t: 'aceptar', id: h.ofertas[0].id });
+  });
+}
+function jugarUna(t, vel) { Object.values(G.ligas).forEach(Lg => { botsJuegan(Lg); M.jugarFecha(Lg, t, vel) }) }
+function ponerAlDia() {
+  if (!G) return false; const deb = M.debidas(G.inicio, Date.now()) + G.adel, any = Object.values(G.ligas)[0]; let n = 0;
+  while (any.total < deb && n < 400) { jugarUna(horaFecha(any.total + 1), VEL); n++ }
+  if (n) guardar(); return n;
+}
+function enVivo(Lg) { const u = Lg && Lg.ult; if (!u || !u.t) return null; const m = Math.floor((Date.now() - u.t) / u.vel); return m >= 0 && m <= 92 ? Math.max(1, m) : null }
+
+// ===================== avatar =====================
+const PIEL = ['#f3d6bd', '#e2b48c', '#c68a5c', '#9a6440', '#6b4428'];
+const CPELO = ['#1b1b1b', '#4a2c17', '#8a5a2b', '#d9b25f', '#b23a1c', '#9e9e9e'];
+const PELOS = ['Corto', 'Rapado', 'Rulos', 'Largo', 'Pelado', 'Cresta'];
+const BARBAS = ['Sin barba', 'Barba', 'Bigote'];
+function avatar(look, c1, c2, dorsal, sz = 96) {
+  const sk = PIEL[look.piel] || PIEL[0], hc = CPELO[look.cpelo] || CPELO[0];
+  const hair = [
+    `<path d="M31 38C30 20 42 14 50 14C60 14 71 20 69 38C66 28 58 24 50 24C42 24 34 28 31 38Z" fill="${hc}"/>`,
+    `<path d="M32 36C32 22 42 18 50 18C59 18 68 22 68 36C64 28 57 26 50 26C43 26 36 28 32 36Z" fill="${hc}" opacity=".55"/>`,
+    `<g fill="${hc}">${[[34, 28], [41, 20], [50, 17], [59, 20], [66, 28], [38, 23], [62, 23], [46, 19], [54, 19]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7"/>`).join('')}</g>`,
+    `<path d="M30 52C26 30 36 14 50 14C64 14 74 30 70 52L66 52C67 36 60 25 50 25C40 25 33 36 34 52Z" fill="${hc}"/>`,
+    '',
+    `<path d="M45 12C47 8 53 8 55 12L56 30L44 30Z" fill="${hc}"/>`][look.pelo] || '';
+  const beard = [
+    '', `<path d="M33 44C34 58 42 62 50 62C58 62 66 58 67 44C64 52 58 55 50 55C42 55 36 52 33 44Z" fill="${hc}" opacity=".9"/>`,
+    `<path d="M43 48Q50 45 57 48L56 50Q50 48 44 50Z" fill="${hc}"/>`][look.barba] || '';
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 100 100" role="img" aria-label="Avatar del jugador" style="flex:none;background:#0a2219;border-radius:50%">
+  <path d="M12 100C12 78 30 69 50 69C70 69 88 78 88 100Z" fill="${c1}"/><path d="M40 70L50 80L60 70" fill="none" stroke="${c2}" stroke-width="3"/>
+  <text x="50" y="96" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="15" fill="${c2}">${+dorsal || ''}</text>
+  <rect x="44" y="55" width="12" height="16" rx="4" fill="${sk}"/><circle cx="32" cy="42" r="4" fill="${sk}"/><circle cx="68" cy="42" r="4" fill="${sk}"/>
+  <ellipse cx="50" cy="40" rx="18" ry="21" fill="${sk}"/>${hair}
+  <circle cx="43" cy="40" r="2.2" fill="#1a1a1a"/><circle cx="57" cy="40" r="2.2" fill="#1a1a1a"/>
+  <path d="M40 35L46 34M54 34L60 35" stroke="${hc}" stroke-width="1.6" stroke-linecap="round"/>${beard}
+  <path d="M45 51Q50 54 55 51" stroke="#5a2a1a" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
+}
+const camiseta = c => `<span class="shirt" style="background:${c.c1};border-color:${c.c2}"></span>`;
+const clubTxt = (Lg, id) => { const c = Lg.clubs[id]; return `${camiseta(c)} ${esc(c.n)}` };
+
+// ===================== textos del partido =====================
+function evTxt(Lg, e, m) {
+  const [, t, s, a, b] = e, P = i => i == null ? '' : esc(Lg.pl[i].n) + (Lg.pl[i].h ? ' 👤' : ''), club = Lg.clubs[s ? m.a : m.h].sh;
+  if (t === 'gol') return `⚽ ¡Gol de <b>${P(a)}</b> (${club})!${b != null ? ` <span class="mut">Asistencia de ${P(b)}.</span>` : ''}`;
+  if (t === 'ata') return `🧤 Remate de ${P(a)} (${club}), atajó ${P(b)}.`;
+  if (t === 'pal') return `🥅 ¡${P(a)} (${club}) la tiró al palo!`;
+  if (t === 'afu') return `↗️ ${P(a)} (${club}) remató afuera.`;
+  if (t === 'ama') return `🟨 Amarilla para ${P(a)} (${club}).`;
+  if (t === 'les') return `🚑 ${P(a)} (${club}) se lesionó.`;
+  return '';
+}
+const golesHasta = (m, min) => { let g = [0, 0]; m.ev.forEach(e => { if (e[1] === 'gol' && e[0] <= min) g[e[2]]++ }); return g };
+
+// ===================== pantallas =====================
+function render() {
+  const app = $('#app');
+  if (!G || !G.yo) { app.innerHTML = vistaCrear(); return }
+  ponerAlDia();
+  const Lg = L(), h = yo(), live = enVivo(Lg);
+  const tabs = [['inicio', 'Mi jugador'], ['vivo', live ? 'En vivo' : 'Partido'], ['club', 'Mi club'], ['liga', 'Liga'], ['tienda', 'Tienda'], ['carrera', 'Carrera'], ['ajustes', '⚙️']];
+  const v = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, ajustes: vistaAjustes }[S.view] || vistaInicio;
+  app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Carrera</b></span><span class="chip a">Modo local</span>
+    ${live ? `<span class="live">EN VIVO · ${live}'</span>` : `<span class="mut" style="font-size:14px">Próxima fecha en <b data-cd>${dur(horaFecha(Lg.total + 1) - Date.now())}</b></span>`}
+    <span style="margin-left:auto" class="row"><span class="chip">${fm(h.plata)}</span></span></div></header>
+    <nav class="tabs"><div class="wrap in">${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-go="${k}">${n}${k === 'inicio' && h.ofertas.length ? ' <span class="badge">' + h.ofertas.length + '</span>' : ''}</button>`).join('')}</div></nav>
+    <main class="wrap">${v(Lg, h)}</main>`;
+  drawToast();
+}
+
+function vistaCrear() {
+  const c = S.crear, P = M.ATR[c.pos];
+  if (!P.find(x => x[0] === c.fuerte)) c.fuerte = P[0][0];
+  const opt = (k, arr, cur, lab) => `<div><div class="mut" style="font-size:15px;margin-bottom:4px">${lab}</div><div class="opts">${arr.map((n, i) => `<button class="${cur === i ? 'sel' : ''}" data-look="${k}" data-v="${i}">${n}</button>`).join('')}</div></div>`;
+  return `<div class="wrap" style="padding-block:24px 40px"><h1>La <span class="acc">Carrera</span></h1>
+  <p class="mut" style="max-width:640px">Creá tu jugador. Empezás en la <b>Tercera División</b> de tu país con nivel 45. Entrenás todos los días, cobrás tu sueldo y, si rendís, te llegan ofertas de clubes mejores. Hay una fecha por día a las 21:00 de Argentina.</p>
+  <div class="grid g2" style="margin-top:16px">
+   <div class="card grid" style="gap:14px">
+    <label>Nombre de tu jugador<input id="cnom" maxlength="28" placeholder="Por ejemplo: Tomás Benítez" value="${esc(c.nombre || '')}"></label>
+    <label>País (jugás en la liga de ese país)<select id="cpais">${M.PAISES.map(p => `<option value="${p.id}" ${c.pais === p.id ? 'selected' : ''}>${p.f} ${p.n}</option>`).join('')}</select></label>
+    <div><div class="mut" style="font-size:15px;margin-bottom:4px">Posición</div><div class="opts">${M.POS.map(p => `<button class="${c.pos === p ? 'sel' : ''}" data-cpos="${p}">${M.POSN[p]}</button>`).join('')}</div></div>
+    <div><div class="mut" style="font-size:15px;margin-bottom:4px">Tu punto fuerte (empieza un poco más alto)</div><div class="opts">${P.map(([k, n]) => `<button class="${c.fuerte === k ? 'sel' : ''}" data-fuerte="${k}">${n}</button>`).join('')}</div></div>
+    <label>Número de camiseta<input id="cdor" type="number" min="1" max="99" value="${c.dorsal}" style="max-width:110px"></label>
+   </div>
+   <div class="card grid" style="gap:14px">
+    <div class="row" style="justify-content:center">${avatar(c.look, '#ffd23f', '#0b2a1f', c.dorsal, 150)}</div>
+    <div><div class="mut" style="font-size:15px;margin-bottom:4px">Piel</div><div class="opts">${PIEL.map((col, i) => `<button class="sw ${c.look.piel === i ? 'sel' : ''}" style="background:${col}" data-look="piel" data-v="${i}" aria-label="Tono de piel ${i + 1}"></button>`).join('')}</div></div>
+    ${opt('pelo', PELOS, c.look.pelo, 'Pelo')}
+    <div><div class="mut" style="font-size:15px;margin-bottom:4px">Color de pelo</div><div class="opts">${CPELO.map((col, i) => `<button class="sw ${c.look.cpelo === i ? 'sel' : ''}" style="background:${col}" data-look="cpelo" data-v="${i}" aria-label="Color de pelo ${i + 1}"></button>`).join('')}</div></div>
+    ${opt('barba', BARBAS, c.look.barba, 'Cara')}
+   </div>
+  </div>
+  <div class="row" style="margin-top:16px"><button class="pri" data-act="crear">Crear mi jugador y firmar con un club</button></div>
+  <p class="mut" style="margin-top:12px;font-size:14px">Modo local: todo se guarda en este navegador. Nadie más lo ve.</p></div>`;
+}
+
+function vistaInicio(Lg, h) {
+  const p = Lg.pl[h.pid], c = Lg.clubs[p.c], nx = M.proxima(Lg), hoy = h.hoy && h.hoy.n === nx;
+  const al = M.alineacion(Lg, c.id), tit = al.xi.includes(p.id);
+  const k = Lg.f + 1, prox = M.partidosDe(Lg, c.dv, k).find(([a, b]) => a === c.id || b === c.id);
+  const nv = M.nivel(h);
+  const atrs = M.ATR[h.pos].map(([k2, n]) => `<div class="atr"><span>${n}</span><div class="bar"><i style="width:${h.atr[k2]}%"></i></div><span class="v">${dec(h.atr[k2])}</span></div>`).join('');
+  const ent = h.it.ent ? M.TX[h.it.ent] : null;
+  const accion = p.les > 0 ? `<p class="badc">🚑 Estás lesionado: te perdés ${p.les} fecha${p.les > 1 ? 's' : ''}. Hoy solo podés descansar.</p><div class="row"><button class="pri" data-act="descansar" ${hoy ? 'disabled' : ''}>Descansar (+${M.recupera(h)} energía)</button><button data-act="comprar" data-id="k1">Kinesiólogo (${fm(2000)})</button></div>`
+    : hoy ? `<p class="okc">✅ ${h.hoy.t === 'e' ? `Hoy entrenaste ${esc(M.ATR[h.pos].find(x => x[0] === h.hoy.a)[1].toLowerCase())}: +${dec(h.hoy.g, 2)}.` : `Hoy descansaste: +${h.hoy.g} de energía.`} Mañana podés de nuevo.</p>`
+      : `<p class="mut">Elegí qué entrenar hoy (una vez por día). Entrenar gasta ${M.gasto(h)} de energía${ent ? ` · tenés ${esc(ent.n.toLowerCase())}` : ''}.</p>
+      <div class="train">${M.ATR[h.pos].map(([k2, n]) => `<button data-act="entrenar" data-atr="${k2}">${n}<small>+${dec(M.ganancia(h, k2), 2)}</small></button>`).join('')}
+      <button data-act="descansar">Descansar<small>+${M.recupera(h)} de energía</small></button></div>
+      ${h.en < 35 ? '<p class="badc" style="margin-top:8px">Estás muy cansado: entrenar rinde la mitad. Conviene descansar.</p>' : ''}`;
+  const ofs = h.ofertas.length ? `<div class="card" style="border-color:var(--acc)"><h3>📩 Ofertas de otros clubes</h3>${h.ofertas.map(o => { const oc = Lg.clubs[o.c]; return `<div class="it"><div>${clubTxt(Lg, o.c)} <span class="mut">· ${M.DIVS[oc.dv]} División · ${M.humanosEn(Lg, o.c)} persona${M.humanosEn(Lg, o.c) === 1 ? '' : 's'} en el plantel</span><br>Sueldo: <b>${fm(o.s)}</b> por fecha <span class="mut">(hoy cobrás ${fm(h.sueldo)}) · vence en la fecha ${o.hasta}</span></div><div class="row"><button class="pri sm" data-act="aceptar" data-id="${o.id}">Aceptar</button><button class="sm no" data-act="rechazar" data-id="${o.id}">Rechazar</button></div></div>` }).join('')}</div>` : '';
+  const u = h.ultimo, ult = Lg.ult && Lg.ult.partidos.find(m => m.h === c.id || m.a === c.id || m.xi[0].includes(p.id) || m.xi[1].includes(p.id));
+  const mis = Lg.news.filter(x => x.u === h.uid).slice(0, 6);
+  return `<div class="grid g2">
+  <div class="card"><div class="me-hero">${avatar(h.look, c.c1, c.c2, h.dorsal, 104)}<div><h2>${esc(h.nombre)}</h2>
+   <div class="mut">${M.POSN[h.pos]} · ${clubTxt(Lg, c.id)} · ${M.DIVS[c.dv]} División</div>
+   <div class="row" style="margin-top:6px"><span class="big">${dec(nv)}</span><span class="mut">nivel${M.TX[h.it.bot] ? ` <span class="acc">+${M.TX[h.it.bot].bon} botines</span>` : ''}</span></div></div></div>
+   <div style="margin-top:12px">${atrs}</div>
+   <div class="atr"><span>Energía</span><div class="bar e ${h.en < 35 ? 'lo' : ''}"><i style="width:${h.en}%"></i></div><span class="v">${h.en}</span></div>
+   <div class="row mut" style="margin-top:8px;font-size:15px"><span>Sueldo: <b class="acc">${fm(h.sueldo)}</b> por fecha</span><span>· Plata: <b>${fm(h.plata)}</b></span></div></div>
+  <div class="grid" style="align-content:start">
+   <div class="card"><h3>Hoy</h3>${accion}</div>
+   <div class="card"><h3>Próximo partido</h3>${prox ? `<p>${clubTxt(Lg, prox[0])} <span class="mut">vs</span> ${clubTxt(Lg, prox[1])}</p>
+    <p class="mut">Fecha ${k} de ${M.NFECHAS} · hoy a las 21:00 (Argentina) · faltan <b data-cd>${dur(horaFecha(nx) - Date.now())}</b></p>
+    <p>${p.les > 0 ? '<span class="chip n">Lesionado</span>' : tit ? '<span class="chip y">Vas de titular</span>' : '<span class="chip n">Vas al banco</span>'} <span class="mut" style="font-size:14px">${tit ? 'Si seguís entrenando o descansando todos los días, jugás antes que los jugadores de la IA.' : 'Hay otras personas mejores en tu puesto. Entrená para ganarte el lugar o esperá ofertas.'}</span></p>` : '<p class="mut">Se está armando la nueva temporada.</p>'}</div>
+  </div></div>
+  ${ofs ? `<div style="margin-top:16px">${ofs}</div>` : ''}
+  <div class="grid g2" style="margin-top:16px">
+   <div class="card"><h3>Última fecha</h3>${u && ult ? `<p>${clubTxt(Lg, ult.h)} <b>${enVivo(Lg) ? '–' : ult.gh} - ${enVivo(Lg) ? '–' : ult.ga}</b> ${clubTxt(Lg, ult.a)}</p>
+    ${enVivo(Lg) ? '<p><button class="pri" data-go="vivo">Ver en vivo</button></p>' : `<p class="mut">${u.jugo ? `Jugaste: calificación <b class="acc">${dec(ult.rat[p.id] || 0)}</b>${ult.fig === p.id ? ' · ⭐ figura' : ''}` : 'No jugaste.'}</p>
+    <p class="mut">Cobraste ${fm(u.sueldo)}${u.premio ? ` + ${fm(u.premio)} de premios (${u.det.join(', ')})` : ''}${u.gastos ? ` · pagaste ${fm(u.gastos)} de gastos` : ''}.</p><button class="sm" data-go="vivo">Ver el partido</button>`}` : '<p class="mut">Todavía no jugaste ningún partido.</p>'}</div>
+   <div class="card"><h3>Novedades</h3>${mis.length ? `<ul class="news">${mis.map(x => `<li>${esc(x.t)} <span class="mut">(fecha ${x.n})</span></li>`).join('')}</ul>` : '<p class="mut">Nada por ahora.</p>'}</div>
+  </div>`;
+}
+
+function vistaVivo(Lg, h) {
+  const u = Lg.ult; if (!u) return `<div class="card"><h3>Partido</h3><p class="mut">Todavía no se jugó ninguna fecha. La próxima es hoy a las 21:00 (Argentina). Si querés probar ya, andá a ⚙️ y tocá “Jugar la próxima fecha ahora”.</p></div>`;
+  const p = Lg.pl[h.pid], live = enVivo(Lg), min = live || 999;
+  const m = u.partidos.find(x => x.xi[0].includes(p.id) || x.xi[1].includes(p.id)) || u.partidos.find(x => x.h === p.c || x.a === p.c) || u.partidos[0];
+  const g = golesHasta(m, min), evs = m.ev.filter(e => e[0] <= min).slice().reverse();
+  const otros = u.partidos.filter(x => x.d === m.d && x !== m);
+  const yoJ = m.xi[0].includes(p.id) || m.xi[1].includes(p.id);
+  return `<div class="grid g2"><div class="card">
+   <div class="row" style="justify-content:space-between"><span class="mut">Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">EN VIVO · ${live}'</span>` : '<span class="chip">Final</span>'}</div>
+   <div class="score" style="margin:14px 0"><div>${camiseta(Lg.clubs[m.h])}<div><b>${esc(Lg.clubs[m.h].n)}</b></div></div><div class="g">${g[0]} - ${g[1]}</div><div>${camiseta(Lg.clubs[m.a])}<div><b>${esc(Lg.clubs[m.a].n)}</b></div></div></div>
+   ${live ? `<div class="bar"><i style="width:${Math.min(100, live / 90 * 100)}%"></i></div>` : ''}
+   ${!live && yoJ ? `<p style="margin-top:12px">Tu calificación: <b class="acc">${dec(m.rat[p.id])}</b>${m.fig === p.id ? ' · ⭐ ¡Fuiste la figura!' : ` · Figura: ${esc(Lg.pl[m.fig].n)}`}</p>` : ''}
+   ${!yoJ ? '<p class="mut" style="margin-top:12px">No jugaste este partido.</p>' : ''}
+   <div style="margin-top:10px">${evs.length ? evs.map(e => `<div class="ev ${e[3] === p.id || e[4] === p.id ? 'yo' : ''} ${e[1] === 'gol' ? 'gol' : ''}"><span class="m">${e[0]}'</span><span>${evTxt(Lg, e, m)}</span></div>`).join('') : '<p class="mut">Arrancó el partido…</p>'}</div>
+  </div>
+  <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
+   ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>`;
+}
+
+function chipJug(Lg, i, h) {
+  const p = Lg.pl[i], hh = p.h && Lg.hum[p.h];
+  return `<div class="pc ${p.h ? 'h' : ''} ${i === h.pid ? 'yo' : ''}"><b>${esc(p.n.split(' ').slice(-1)[0])}${p.h ? ' 👤' : ''}</b>${p.pos} · ${p.ov}${hh && !M.activo(Lg, hh) ? ' · inactivo' : ''}</div>`;
+}
+function vistaClub(Lg, h) {
+  const p = Lg.pl[h.pid], c = Lg.clubs[p.c], al = M.alineacion(Lg, c.id);
+  const lin = pos => al.xi.filter(i => Lg.pl[i].pos === pos);
+  const pers = al.xi.filter(i => Lg.pl[i].h).length;
+  const tb = M.tabla(Lg, c.dv, enVivo(Lg) ? Lg.ult.k : 0), pos = tb.findIndex(x => x.id === c.id) + 1;
+  return `<div class="card" style="margin-bottom:16px"><div class="row"><span style="width:44px;height:44px;border-radius:12px;background:${c.c1};border:4px solid ${c.c2};display:inline-block"></span><div><h2>${esc(c.n)}</h2><div class="mut">${M.DIVS[c.dv]} División · ${pos}.º en la tabla</div></div></div>
+   <p style="margin-top:12px"><b class="acc">${pers} de 11</b> titulares son personas. <span class="mut">El objetivo es que los 11 sean jugadores reales; los lugares que faltan los cubre la IA.</span></p></div>
+  <div class="grid g2"><div class="card"><h3>Equipo titular (4-3-3)</h3><div class="pitch">
+   <div class="ln">${lin('DEL').map(i => chipJug(Lg, i, h)).join('')}</div><div class="ln">${lin('MED').map(i => chipJug(Lg, i, h)).join('')}</div>
+   <div class="ln">${lin('DEF').map(i => chipJug(Lg, i, h)).join('')}</div><div class="ln">${lin('ARQ').map(i => chipJug(Lg, i, h)).join('')}</div></div>
+   <p class="mut" style="font-size:14px;margin-top:10px">Las personas que entraron en los últimos 2 días juegan antes que la IA. En amarillo: personas. 👤 = jugador real.</p></div>
+  <div class="card"><h3>Plantel</h3><div class="scroll"><table><tr><th>Jugador</th><th>Puesto</th><th class="n">Nivel</th><th class="n">Goles</th><th></th></tr>
+   ${c.pl.map(i => Lg.pl[i]).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos) || b.ov - a.ov).map(x => `<tr class="${x.id === h.pid ? 'me' : ''}"><td>${esc(x.n)}${x.h ? ' 👤' : ''}</td><td>${x.pos}</td><td class="n">${x.ov}</td><td class="n">${x.g}</td><td>${x.les > 0 ? '<span class="chip n">🚑</span>' : al.xi.includes(x.id) ? '<span class="chip y">Titular</span>' : '<span class="mut">Banco</span>'}</td></tr>`).join('')}</table></div></div></div>`;
+}
+
+function vistaLiga(Lg0, h) {
+  const co = S.ligaCo || G.pais, Lg = G.ligas[co], miC = Lg0.pl[h.pid].c, dv = S.ligaDv ?? (co === G.pais ? Lg0.clubs[miC].dv : 0);
+  const live = enVivo(Lg), tb = M.tabla(Lg, dv, live ? Lg.ult.k : 0);
+  const ult = Lg.ult && !live ? Lg.ult.partidos.filter(m => m.d === dv) : [];
+  const prox = M.partidosDe(Lg, dv, Lg.f + 1);
+  const ids = new Set(Lg.divs[dv]); const gol = Lg.pl.filter(p => ids.has(p.c) && p.g > 0).sort((a, b) => b.g - a.g || a.id - b.id).slice(0, 10);
+  return `<div class="row" style="margin-bottom:14px"><select id="lpais">${M.PAISES.map(p => `<option value="${p.id}" ${co === p.id ? 'selected' : ''}>${p.f} ${p.n}</option>`).join('')}</select>
+   <div class="opts">${M.DIVS.map((n, i) => `<button class="${dv === i ? 'sel' : ''}" data-dv="${i}">${n}</button>`).join('')}</div></div>
+  <div class="grid g2"><div class="card"><h3>${M.DIVS[dv]} División · Temporada ${Lg.temp}</h3><div class="scroll"><table>
+   <tr><th>#</th><th>Club</th><th class="n">PJ</th><th class="n">G</th><th class="n">E</th><th class="n">P</th><th class="n">DG</th><th class="n">Pts</th></tr>
+   ${tb.map((x, i) => `<tr class="${x.id === miC && co === G.pais ? 'me' : ''} ${i < M.SUBEN && dv > 0 ? 'zp' : ''} ${i >= M.NCLUB - M.SUBEN && dv < M.DIVS.length - 1 ? 'zr' : ''}"><td>${i + 1}</td><td>${clubTxt(Lg, x.id)}${M.humanosEn(Lg, x.id) ? ` <span class="mut" style="font-size:13px">👤${M.humanosEn(Lg, x.id)}</span>` : ''}</td><td class="n">${x.pj}</td><td class="n">${x.g}</td><td class="n">${x.e}</td><td class="n">${x.p}</td><td class="n">${x.gf - x.gc}</td><td class="n"><b>${x.pts}</b></td></tr>`).join('')}
+   </table></div><p class="mut" style="font-size:14px;margin-top:8px">${dv > 0 ? `Verde: suben ${M.SUBEN}. ` : ''}${dv < M.DIVS.length - 1 ? `Rojo: bajan ${M.SUBEN}. ` : ''}👤 = personas en el plantel.</p></div>
+  <div class="grid" style="align-content:start">
+   ${ult.length ? `<div class="card"><h3>Resultados · fecha ${Lg.ult.k}</h3><table>${ult.map(m => `<tr><td class="w">${clubTxt(Lg, m.h)}</td><td class="n"><b>${m.gh} - ${m.ga}</b></td><td class="w">${clubTxt(Lg, m.a)}</td></tr>`).join('')}</table></div>` : ''}
+   ${prox.length ? `<div class="card"><h3>Próxima fecha (${Lg.f + 1} de ${M.NFECHAS})</h3><table>${prox.map(([a, b]) => `<tr><td class="w">${clubTxt(Lg, a)}</td><td class="mut">vs</td><td class="w">${clubTxt(Lg, b)}</td></tr>`).join('')}</table></div>` : ''}
+   <div class="card"><h3>Goleadores</h3>${gol.length ? `<table>${gol.map(p => `<tr><td>${esc(p.n)}${p.h ? ' 👤' : ''}</td><td class="mut">${esc(Lg.clubs[p.c].sh)}</td><td class="n"><b>${p.g}</b></td></tr>`).join('')}</table>` : '<p class="mut">Todavía no hay goles.</p>'}</div>
+  </div></div>`;
+}
+
+function vistaTienda(Lg, h) {
+  const p = Lg.pl[h.pid], nx = M.proxima(Lg);
+  const cats = [['bot', '👟 Botines', 'Suman nivel en los partidos (y para ganarte el puesto). Te quedás con los mejores que compres.'], ['ent', '🏋️ Entrenador personal', 'Se paga por fecha, del sueldo. Lo podés cancelar cuando quieras.'], ['nut', '🥗 Nutricionista', 'Se paga por fecha, del sueldo.'], ['kin', '🚑 Salud', ''], ['mas', '💆 Recuperación', ''], ['pre', '✨ Prestigio', 'No te hacen mejor jugador, pero se ven en tu perfil y en el ranking.']];
+  const est = it => {
+    if (it.cat === 'bot') return h.it.bot === it.id ? '<span class="chip y">Los tenés</span>' : (h.it.bot && M.TX[h.it.bot].bon >= it.bon) ? '<span class="mut">Ya tenés mejores</span>' : null;
+    if (it.sub) return h.it[it.cat] === it.id ? `<span class="chip y">Contratado</span> <button class="sm no" data-act="cancelar" data-cat="${it.cat}">Cancelar</button>` : null;
+    if (it.cat === 'pre') return h.it.pre.includes(it.id) ? '<span class="chip y">Lo tenés</span>' : null;
+    if (it.cat === 'kin' && !(p.les > 0)) return '<span class="mut">Solo si estás lesionado</span>';
+    if (it.cat === 'mas' && h.mas === nx) return '<span class="mut">Ya hoy</span>';
+    return null;
+  };
+  return `<p class="mut">Tenés <b class="acc">${fm(h.plata)}</b>. Cobrás ${fm(h.sueldo)} por fecha, más premios por goles, asistencias, victorias y por ser la figura. Todo es plata del juego.</p>
+  <div class="grid g2">${cats.map(([k, n, d]) => `<div class="card"><h3>${n}</h3>${d ? `<p class="mut" style="font-size:15px">${d}</p>` : ''}
+   ${M.TIENDA.filter(it => it.cat === k).map(it => { const e = est(it); return `<div class="it"><div>${it.e ? it.e + ' ' : ''}<b>${esc(it.n)}</b><br><span class="mut" style="font-size:15px">${it.d ? esc(it.d) + ' · ' : ''}${fm(it.p)}${it.sub ? ' por fecha' : ''}${it.pr ? ` · +${it.pr} de prestigio` : ''}</span></div><div>${e || `<button class="sm ${h.plata >= it.p ? 'pri' : ''}" data-act="comprar" data-id="${it.id}" ${h.plata < it.p ? 'disabled' : ''}>${it.sub ? 'Contratar' : 'Comprar'}</button>`}</div></div>` }).join('')}</div>`).join('')}</div>`;
+}
+
+function vistaCarrera(Lg, h) {
+  const e = h.est, pr = M.prestigio(h);
+  const gente = Object.values(Lg.hum).map(x => ({ x, nv: M.nivel(x), pr: M.prestigio(x) })).sort((a, b) => b.nv - a.nv).slice(0, 20);
+  return `<div class="grid g2"><div class="card"><h3>Esta temporada</h3>
+   <div class="grid g3" style="gap:10px"><div><div class="big">${e.pj}</div><span class="mut">partidos</span></div><div><div class="big">${e.g}</div><span class="mut">goles</span></div><div><div class="big">${e.as}</div><span class="mut">asistencias</span></div><div><div class="big">${e.pj ? dec(e.cal / e.pj) : '–'}</div><span class="mut">promedio</span></div><div><div class="big">${e.fig}</div><span class="mut">veces figura</span></div><div><div class="big">${h.tit}</div><span class="mut">títulos</span></div></div></div>
+  <div class="card"><h3>Prestigio: <span class="acc">${pr}</span></h3><p style="font-size:30px;margin:0">${h.it.pre.map(id => M.TX[id].e).join(' ') || '<span class="mut" style="font-size:16px">Todavía no te compraste nada. Mirá la tienda.</span>'}</p>
+   <p class="mut" style="font-size:15px;margin-top:8px">Cada título suma 15 de prestigio.</p></div></div>
+  <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Tu historia</h3><ul class="news">${h.hist.slice().reverse().map(x => `<li>${esc(x.t)} <span class="mut">(temp. ${x.temp})</span></li>`).join('')}</ul></div>
+  <div class="card"><h3>Personas en ${M.PX[G.pais].f} ${M.PX[G.pais].n}</h3><div class="scroll"><table><tr><th>Jugador</th><th>Club</th><th class="n">Nivel</th><th class="n">Prestigio</th></tr>
+   ${gente.map(({ x, nv, pr }) => `<tr class="${x.uid === h.uid ? 'me' : ''}"><td>${esc(x.nombre)}${x.bot ? ' <span class="mut">(prueba)</span>' : ''}</td><td>${esc(Lg.clubs[Lg.pl[x.pid].c].sh)}</td><td class="n">${dec(nv)}</td><td class="n">${pr}</td></tr>`).join('')}</table></div></div></div>`;
+}
+
+function vistaAjustes(Lg, h) {
+  const bots = Object.values(Lg.hum).filter(x => x.bot).length;
+  return `<div class="grid g2"><div class="card"><h3>Modo prueba</h3>
+   <p class="mut">En el juego de verdad hay una fecha por día a las 21:00 (Argentina). Para probar, podés adelantar fechas. El partido en vivo de la fecha adelantada dura 36 segundos en vez de 9 minutos. Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo (o descansa si está cansado).</p>
+   <div class="row"><button class="pri" data-act="adelantar" data-n="1">Jugar la próxima fecha ahora</button><button data-act="adelantar" data-n="5">Jugar 5 fechas</button><button data-act="adelantar" data-n="19">Jugar media temporada</button></div>
+   <p class="mut" style="margin-top:14px">Jugadores de prueba: simulan otras personas que entran todos los días (van al club que más personas tiene). Ahora hay ${bots}.</p>
+   <div class="row"><button data-act="bots">Agregar 5 jugadores de prueba</button></div></div>
+  <div class="card"><h3>Tu partida</h3><p class="mut">Modo local: todo se guarda solamente en este navegador. Cuando el juego esté online, cada uno va a jugar desde su celular en el mismo mundo.</p>
+   <button class="no" data-act="borrar">Borrar todo y empezar de nuevo</button></div></div>`;
+}
+
+// ===================== acciones =====================
+function hacer(a) { const r = M.accion(L(), G.yo, a); if (r.err) toast(r.err, 1); else { toast(r.msg); guardar() } render() }
+function autoEntreno() { // en las fechas adelantadas, tu jugador hace su actividad solo si no la hiciste
+  const Lg = L(), h = yo(), p = Lg.pl[h.pid]; if (h.hoy && h.hoy.n === M.proxima(Lg)) return;
+  if (h.en < 40 || p.les > 0) M.accion(Lg, G.yo, { t: 'descansar' });
+  else M.accion(Lg, G.yo, { t: 'entrenar', atr: Object.keys(h.atr).sort((a, b) => h.atr[a] - h.atr[b])[0] });
+}
+function adelantar(n) {
+  for (let i = 0; i < n; i++) { autoEntreno(); G.adel++; const last = i === n - 1; jugarUna(last ? Date.now() : Date.now() - DAY, last ? VEL_RAPIDA : VEL) }
+  guardar(); S.view = 'vivo'; toast(n === 1 ? '¡Arrancó la fecha!' : `Se jugaron ${n} fechas. Mirá la última en vivo.`); render();
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.go) { S.view = b.dataset.go; if (b.dataset.go === 'liga') { S.ligaCo = null; S.ligaDv = null } render(); window.scrollTo(0, 0); return }
+  if (b.dataset.cpos) { leerCrear(); S.crear.pos = b.dataset.cpos; render(); return }
+  if (b.dataset.fuerte) { leerCrear(); S.crear.fuerte = b.dataset.fuerte; render(); return }
+  if (b.dataset.look) { leerCrear(); S.crear.look[b.dataset.look] = +b.dataset.v; render(); return }
+  if (b.dataset.dv) { S.ligaDv = +b.dataset.dv; render(); return }
+  const a = b.dataset.act; if (!a) return;
+  if (a === 'crear') return crear();
+  if (a === 'entrenar') return hacer({ t: 'entrenar', atr: b.dataset.atr });
+  if (a === 'descansar') return hacer({ t: 'descansar' });
+  if (a === 'comprar') return hacer({ t: 'comprar', id: b.dataset.id });
+  if (a === 'cancelar') return hacer({ t: 'cancelar', cat: b.dataset.cat });
+  if (a === 'aceptar') { if (confirm('¿Seguro que querés aceptar esta oferta? Te vas de tu club.')) hacer({ t: 'aceptar', id: b.dataset.id }); return }
+  if (a === 'rechazar') return hacer({ t: 'rechazar', id: b.dataset.id });
+  if (a === 'adelantar') return adelantar(+b.dataset.n);
+  if (a === 'bots') {
+    const Lg = L(), n0 = Object.keys(Lg.hum).length, mi = Lg.pl[yo().pid].pos, r = M.rng(G.seed, 'bots', n0);
+    for (let i = 0; i < 5; i++) { const pos = pick4(r, mi); const nom = ['Juan', 'Mati', 'Nico', 'Facu', 'Santi', 'Lucho', 'Tomi', 'Fede', 'Agus', 'Rodri', 'Pato', 'Gonza'][Math.floor(r() * 12)] + ' ' + ['Arce', 'Bustos', 'Ferraro', 'Lemos', 'Quiroga', 'Sena', 'Toledo', 'Varela', 'Zárate', 'Godoy', 'Insúa', 'Rivas'][Math.floor(r() * 12)]; M.crearJugador(Lg, 'prueba-' + (n0 + i), { nombre: nom, pos, fuerte: M.ATR[pos][0][0], bot: true, look: { piel: Math.floor(r() * 5), pelo: Math.floor(r() * 6), cpelo: Math.floor(r() * 6), barba: Math.floor(r() * 3) }, dorsal: 2 + Math.floor(r() * 30) }) }
+    guardar(); toast('Se sumaron 5 jugadores de prueba.'); render(); return;
+  }
+  if (a === 'borrar') { if (confirm('¿Borrar tu jugador y todo el mundo de prueba? No se puede deshacer.')) { localStorage.removeItem(KEY); G = null; S.view = 'inicio'; render() } return }
+});
+function pick4(r, evitar) { const p = ['DEF', 'DEF', 'MED', 'MED', 'DEL', 'ARQ', 'DEL', 'DEF'].filter(x => x !== evitar); return p[Math.floor(r() * p.length)] }
+document.addEventListener('change', ev => {
+  if (ev.target.id === 'lpais') { S.ligaCo = ev.target.value; S.ligaDv = 0; render() }
+  if (ev.target.id === 'cpais') S.crear.pais = ev.target.value;
+});
+document.addEventListener('input', ev => { if (ev.target.id === 'cdor') { S.crear.dorsal = Math.max(1, Math.min(99, +ev.target.value || 1)) } if (ev.target.id === 'cnom') S.crear.nombre = ev.target.value });
+function leerCrear() { const n = $('#cnom'), p = $('#cpais'), d = $('#cdor'); if (n) S.crear.nombre = n.value; if (p) S.crear.pais = p.value; if (d) S.crear.dorsal = Math.max(1, Math.min(99, +d.value || 1)) }
+function crear() {
+  leerCrear(); const c = S.crear;
+  if (!G) G = nuevoMundo();
+  const uid = 'yo-' + Date.now().toString(36);
+  const r = M.crearJugador(G.ligas[c.pais], uid, { nombre: c.nombre, pos: c.pos, fuerte: c.fuerte, look: c.look, dorsal: c.dorsal });
+  if (r.err) { toast(r.err, 1); return }
+  G.yo = uid; G.pais = c.pais; guardar();
+  const club = G.ligas[c.pais].clubs[r.club];
+  S.view = 'inicio'; toast(`¡Firmaste con ${club.n}! Tu primera fecha es a las 21:00.`); render();
+}
+
+// ===================== reloj =====================
+setInterval(() => {
+  if (!G || !G.yo) return;
+  const n = ponerAlDia(); if (n) { render(); return }
+  const Lg = L(), live = enVivo(Lg);
+  if (S.view === 'vivo' && (live || S.wasLive)) render();
+  else if (!!live !== !!S.wasLive) render();
+  else document.querySelectorAll('[data-cd]').forEach(el => el.textContent = dur(horaFecha(Lg.total + 1) - Date.now()));
+  S.wasLive = !!live; drawToast();
+}, 1000);
+
+G = cargar(); render(); window.__lc = 1;
+})();
+</script>
+</body>
+</html>
