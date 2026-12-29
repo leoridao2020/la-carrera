@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>La Carrera</title>
+<meta name="claude:search" content="Juego de fútbol en el navegador con estética de estadio de noche. Elegís ser jugador (entrenás todos los días, cobrás un sueldo, comprás botines y subís de división) o DT (comprás un club, le ponés nombre, escudo y camiseta, armás el equipo y fichás). Ligas inventadas de once países de Latinoamérica con cuatro divisiones y un partido en vivo por día.">
 <meta name="description" content="Juego de fútbol latinoamericano en el navegador: sé jugador (entrenás, cobrás y subís de división) o DT (comprás un club, fichás y armás el equipo). Una fecha por día a las 22:00 de Argentina.">
 <meta name="theme-color" content="#0b2a1f">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -90,6 +91,8 @@ button.pick{display:grid;gap:8px;text-align:left;justify-items:start;padding:22p
 button.pick:hover{border-color:var(--acc)}
 .ck{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;cursor:pointer}
 .ck input{width:20px;height:20px;min-height:0;accent-color:var(--acc)}
+#modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
+.modal-in{background:var(--pn);border:1px solid var(--acc);border-radius:16px;padding:20px;max-width:460px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.6)}
 @media(max-width:600px){.atr{grid-template-columns:110px 1fr 52px}.score .g{font-size:42px}th,td{padding:6px 5px}}
 </style>
 </head>

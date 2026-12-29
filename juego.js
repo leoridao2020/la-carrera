@@ -17,6 +17,13 @@ const $ = s => document.querySelector(s);
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 function toast(t, err) { S.toast = { t, err, until: Date.now() + 4200 }; drawToast() }
 function drawToast() { let el = $('#toast'); if (!S.toast || Date.now() > S.toast.until) { if (el) el.remove(); return } if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el) } el.className = 'toast' + (S.toast.err ? ' err' : ''); el.textContent = S.toast.t }
+function preguntar(txt, si) { S.modal = { txt, si }; drawModal() }
+function drawModal() {
+  let el = $('#modal'); if (!S.modal) { if (el) el.remove(); return }
+  if (!el) { el = document.createElement('div'); el.id = 'modal'; document.body.appendChild(el) }
+  el.innerHTML = `<div class="modal-in" role="dialog" aria-modal="true"><p>${esc(S.modal.txt).replace(/\n/g, '<br>')}</p><div class="row"><button class="pri" data-modal="si">Sí</button><button data-modal="no">Cancelar</button></div></div>`;
+  el.querySelector('[data-modal="si"]').focus();
+}
 const dur = ms => { if (ms <= 0) return 'ahora'; const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m}:${String(x).padStart(2, '0')}` };
 // La plata del motor viene en números sueltos dentro de los mensajes: se les da formato.
 const conPesos = t => String(t).replace(/(\d{3,})/g, m => fm(+m));
@@ -481,6 +488,8 @@ function leerEdit() { const e = S.edit; if (!e) return; const n = $('#edn'), sh 
 function pick4(r, evitar) { const p = ['DEF', 'DEF', 'MED', 'MED', 'DEL', 'ARQ', 'DEL', 'DEF'].filter(x => x !== evitar); return p[Math.floor(r() * p.length)] }
 
 document.addEventListener('click', ev => {
+  const m = ev.target.closest('[data-modal]');
+  if (m) { const f = S.modal && S.modal.si; S.modal = null; drawModal(); if (m.dataset.modal === 'si' && f) f(); return }
   const x = ev.target.closest('[data-xi]'); if (x && !ev.target.closest('button')) return;
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.go) { S.view = b.dataset.go; S.ligaCo = null; S.ligaDv = null; S.xiSel = null; S.edit = null; render(); window.scrollTo(0, 0); return }
@@ -503,11 +512,11 @@ document.addEventListener('click', ev => {
   if (a === 'descansar') return hacer({ t: 'descansar' });
   if (a === 'comprar') return hacer({ t: 'comprar', id: b.dataset.id });
   if (a === 'cancelar') return hacer({ t: 'cancelar', cat: b.dataset.cat });
-  if (a === 'aceptar') { if (confirm('¿Seguro que querés aceptar esta oferta? Te vas de tu club.')) hacer({ t: 'aceptar', id: b.dataset.id }); return }
+  if (a === 'aceptar') { const id = b.dataset.id; preguntar('¿Seguro que querés aceptar esta oferta? Te vas de tu club.', () => hacer({ t: 'aceptar', id })); return }
   if (a === 'rechazar') return hacer({ t: 'rechazar', id: b.dataset.id });
-  if (a === 'irme') { if (confirm('¿Te vas gratis a otro club de tu división?')) hacer({ t: 'irme' }); return }
-  if (a === 'comprarClub') { const c = LD().clubs[+b.dataset.cid], act = miClubDT(); if (confirm(`Pago de prueba: comprar ${c.n} por US$ ${M.PRECIO_USD[c.dv]}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nEn el modo local no se cobra nada. Online, acá se abre Mercado Pago.`)) { S.edit = null; S.xiSel = null; hacerDT({ t: 'comprarClub', cid: c.id, pago: 'prueba-' + Date.now().toString(36) }) } return }
-  if (a === 'dejarClub') { if (confirm('¿Seguro que querés dejar tu club? No se devuelve lo que pagaste.')) { S.edit = null; hacerDT({ t: 'dejarClub' }) } return }
+  if (a === 'irme') { preguntar('¿Te vas gratis a otro club de tu división?', () => hacer({ t: 'irme' })); return }
+  if (a === 'comprarClub') { const c = LD().clubs[+b.dataset.cid], act = miClubDT(); preguntar(`Pago de prueba: comprar ${c.n} por US$ ${M.PRECIO_USD[c.dv]}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nEn el modo local no se cobra nada. Online, acá se abre Mercado Pago.`, () => { S.edit = null; S.xiSel = null; hacerDT({ t: 'comprarClub', cid: c.id, pago: 'prueba-' + Date.now().toString(36) }) }); return }
+  if (a === 'dejarClub') { preguntar('¿Seguro que querés dejar tu club? No se devuelve lo que pagaste.', () => { S.edit = null; hacerDT({ t: 'dejarClub' }) }); return }
   if (a === 'obra') return hacerDT({ t: 'obra', k: b.dataset.k });
   if (a === 'guardarClub') { leerEdit(); const e = S.edit, c = miClubDT(); const q = { sh: e.sh, c1: e.c1, c2: e.c2, cam: e.cam, esc: e.esc }; if (e.n !== c.n) q.n = e.n; const r = hacerDT({ t: 'editar', ...q }); if (r.ok) { S.edit = null; render() } return }
   if (a === 'descartarClub') { S.edit = null; render(); return }
@@ -516,7 +525,7 @@ document.addEventListener('click', ev => {
   if (a === 'autoXI') { S.xiSel = null; return hacerDT({ t: 'auto' }) }
   if (a === 'ofertar') { const u = b.dataset.uid, s = +document.querySelector(`[data-of-s="${u}"]`).value, an = +document.querySelector(`[data-of-a="${u}"]`).value; return hacerDT({ t: 'ofertar', uid: u, s, anios: an }) }
   if (a === 'ficharIA') return hacerDT({ t: 'ficharIA', pid: +b.dataset.pid });
-  if (a === 'venderIA') { if (confirm('¿Vender a este jugador?')) hacerDT({ t: 'venderIA', pid: +b.dataset.pid }); return }
+  if (a === 'venderIA') { const pid = +b.dataset.pid; preguntar('¿Vender a este jugador?', () => hacerDT({ t: 'venderIA', pid })); return }
   if (a === 'adelantar') return adelantar(+b.dataset.n);
   if (a === 'bots') {
     const Lg = L(), n0 = Object.keys(Lg.hum).length, mi = rol() === 'jug' ? Lg.pl[yo().pid].pos : null, r = M.rng(G.seed, 'bots', Lg.co, n0);
@@ -526,7 +535,7 @@ document.addEventListener('click', ev => {
     }
     guardar(); toast('Se sumaron 5 jugadores de prueba.'); render(); return;
   }
-  if (a === 'borrar') { if (confirm('¿Borrar todo (jugador, DT y el mundo de prueba)? No se puede deshacer.')) { localStorage.removeItem(KEY); G = null; S.crear = null; S.view = null; render() } return }
+  if (a === 'borrar') { preguntar('¿Borrar todo (jugador, DT y el mundo de prueba)? No se puede deshacer.', () => { try { localStorage.removeItem(KEY) } catch { } G = null; S.crear = null; S.view = null; render() }); return }
 });
 document.addEventListener('change', ev => {
   const t = ev.target;
@@ -548,6 +557,7 @@ setInterval(() => {
   S.wasLive = !!live; drawToast();
 }, 1000);
 
-G = cargar(); if (localStorage.getItem('lacarrera_local_v1') && !G) { localStorage.removeItem('lacarrera_local_v1'); S.aviso = 1 }
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.modal) { S.modal = null; drawModal() } });
+G = cargar(); try { if (localStorage.getItem('lacarrera_local_v1') && !G) { localStorage.removeItem('lacarrera_local_v1'); S.aviso = 1 } } catch { }
 render(); if (S.aviso) toast('Hubo cambios grandes en el juego: la partida de prueba anterior se borró.'); window.__lc = 1;
 })();
