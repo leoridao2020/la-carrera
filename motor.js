@@ -1,4 +1,4 @@
-// La Carrera · motor del juego.
+// La Plantilla · motor del juego.
 // Es determinista: con el mismo estado y las mismas acciones da siempre el mismo resultado.
 // Funciona igual en el navegador (modo local) y en Node (el robot que juega la fecha online).
 // Cada país es una "liga" independiente: un objeto L con sus clubes, jugadores y personas.

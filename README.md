@@ -1,4 +1,4 @@
-# La Carrera
+# La Plantilla
 
 Juego de fútbol latinoamericano en el navegador con **dos formas de jugar** en el mismo mundo:
 

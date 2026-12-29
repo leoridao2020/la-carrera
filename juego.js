@@ -1,4 +1,4 @@
-// La Carrera · pantallas del juego (modo local).
+// La Plantilla · pantallas del juego (modo local).
 // El motor (motor.js) hace todas las cuentas; acá solo se muestran las cosas y se mandan las acciones.
 (function () {
 'use strict';
@@ -177,7 +177,7 @@ function render() {
   if (!tabs.some(t => t[0] === S.view)) S.view = tabs[0][0];
   const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
   const cDT = r !== 'jug' ? miClubDT() : null, plata = r !== 'jug' ? (cDT ? cDT.caja : null) : yo().plata, h = yo();
-  app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Carrera</b></span><span class="chip a">Modo local</span>
+  app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Plantilla</b></span><span class="chip a">Modo local</span>
     ${live ? `<span class="live">${vivoTxt(Lg)}</span>` : `<span class="mut" style="font-size:14px">Próxima fecha en <b data-cd>${dur(horaFecha(Lg.total + 1) - Date.now())}</b></span>`}
     <span style="margin-left:auto" class="row">${ROLES.filter(x => G[x[0]]).length > 1 ? `<span class="opts">${ROLES.filter(x => G[x[0]]).map(([k, n]) => `<button class="sm ${r === k ? 'sel' : ''}" data-rol="${k}">${n}</button>`).join('')}</span>` : ''}<span class="chip">${plata == null ? 'Sin club' : (r !== 'jug' ? 'Caja ' : '') + fm(plata)}</span></span></div></header>
     <nav class="tabs" aria-label="Secciones"><div class="wrap in">${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-go="${k}">${k === 'vivo' && live ? 'En vivo' : n}${k === 'inicio' && h && h.ofertas.length ? ' <span class="badge">' + h.ofertas.length + '</span>' : ''}</button>`).join('')}</div></nav>
@@ -211,7 +211,7 @@ function vistaCrear() {
      <div><div class="lab">Pelo</div><div class="opts">${PELOS.map((n, i) => `<button class="${c.look.pelo === i ? 'sel' : ''}" data-look="pelo" data-v="${i}">${n}</button>`).join('')}</div></div></div></div>
     <div class="row" style="margin-top:16px"><button class="pri" data-act="crear">Aceptar la invitación</button>${volver}</div></div>`;
   }
-  if (!c.papel) return `<div class="wrap" style="padding-block:24px 40px"><h1>La <span class="acc">Carrera</span></h1>
+  if (!c.papel) return `<div class="wrap" style="padding-block:24px 40px"><h1>La <span class="acc">Plantilla</span></h1>
     <p class="mut" style="max-width:660px">Un mundo de fútbol latinoamericano con una fecha por día a las 22:00 de Argentina. ¿Cómo querés jugar?</p>
     <div class="grid g2" style="margin-top:16px">
      <button class="card pick" data-papel="jug"><span style="font-size:40px">⚽</span><h2>Ser jugador</h2><span class="mut">Entrás gratis en un club de Tercera o Cuarta. Entrenás todos los días para jugar, cobrás tu sueldo y vas subiendo con ofertas de clubes mejores.</span></button>
@@ -298,7 +298,11 @@ function vistaVivo(Lg) {
   const yoJ = m.xi[0].includes(pid) || m.xi[1].includes(pid);
   const pers = s => (m.tit || m.xi)[s].filter(i => Lg.pl[i].h).length, F = fase(Lg);
   const miS = Lg.medio && rol() !== 'jug' && miClubDT() ? (m.h === cid ? 0 : m.a === cid ? 1 : -1) : -1;
-  return `<div class="grid g2"><div class="card">
+  // ¿Hay un club tuyo (como DT o ayudante) jugando esta fecha? Si estás mirando como jugador, te ofrecemos pasar.
+  const otroRol = rol() === 'jug' ? ['dt', 'ay'].find(k => { const g = G[k]; if (!g) return false; const Lx = G.ligas[g.pais], D = Lx.dts[g.uid], c = D && D.club != null ? Lx.clubs[D.club] : null; return c && Lx.medio && Lx.ult.partidos.some(x => x.h === c.id || x.a === c.id) }) : null;
+  const aviso = otroRol ? `<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><p style="margin:0 0 8px">🔁 Estás mirando como jugador. Para hacer los cambios del entretiempo pasá a tu rol de ${otroRol === 'dt' ? 'DT' : 'ayudante'}.</p><button class="pri" data-rol="${otroRol}" data-go="vivo">Pasar a ${otroRol === 'dt' ? 'DT' : 'ayudante'} y hacer cambios</button></div>`
+    : rol() !== 'jug' && miClubDT() && !Lg.medio && F && !F.et && (m.h === cid || m.a === cid) ? '<p class="mut" style="margin:0 0 12px">🔁 Los cambios se hacen en el entretiempo. Ahora se está jugando el segundo tiempo.</p>' : '';
+  return `${miS === 0 || miS === 1 ? panelET(Lg, m, miS, F) : aviso}<div class="grid g2"><div class="card">
    <div class="row" style="justify-content:space-between"><span class="mut">Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">${vivoTxt(Lg)}</span>` : '<span class="chip">Final</span>'}</div>
    <div class="score" style="margin:14px 0"><div>${escudo(Lg.clubs[m.h], 44)}<div><b>${esc(Lg.clubs[m.h].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(0)} de 11</span></div><div class="g">${g[0]} - ${g[1]}</div><div>${escudo(Lg.clubs[m.a], 44)}<div><b>${esc(Lg.clubs[m.a].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(1)} de 11</span></div></div>
    ${live ? `<div class="bar"><i style="width:${Math.min(100, live / 90 * 100)}%"></i></div>` : ''}
@@ -309,11 +313,11 @@ function vistaVivo(Lg) {
    <div style="margin-top:10px">${evs.length ? evs.map(e => `<div class="ev ${e[3] === pid || e[4] === pid ? 'yo' : ''} ${e[1] === 'gol' ? 'gol' : ''}"><span class="m">${e[0]}'</span><span>${evTxt(Lg, e, m)}</span></div>`).join('') : '<p class="mut">Arrancó el partido…</p>'}</div>
   </div>
   <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
-   ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>
-  ${miS === 0 || miS === 1 ? panelET(Lg, m, miS, F) : ''}`;
+   ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>`;
 }
 // Cambios del entretiempo: formación y hasta 5 cambios, que entran en el segundo tiempo.
 function panelET(Lg, m, s, F) {
+  if (F && !F.et && !S.htAbierto) return `<div class="card row" style="margin-bottom:16px;border-color:var(--acc);justify-content:space-between"><span>🔁 En el entretiempo vas a poder cambiar la formación y hacer hasta 5 cambios.</span><button class="sm pri" data-act="abrirET">Preparar cambios ahora</button></div>`;
   const c = miClubDT(), cur = m.xi[s], lesion = new Set(m.les.map(x => x[0])), ya = c.ht && c.ht.n === Lg.ult.n;
   const cnt0 = { DEF: 0, MED: 0, DEL: 0 }; cur.forEach(i => { const p = Lg.pl[i].pos; if (p !== 'ARQ') cnt0[p]++ });
   if (!S.ht || S.ht.n !== Lg.ult.n || S.ht.c !== c.id) S.ht = { n: Lg.ult.n, c: c.id, xi: (ya ? c.ht.xi : cur.filter(i => !lesion.has(i))).slice(), f: ya ? c.ht.f : (M.FORMS[`${cnt0.DEF}-${cnt0.MED}-${cnt0.DEL}`] ? `${cnt0.DEF}-${cnt0.MED}-${cnt0.DEL}` : (c.form || '4-3-3')) };
@@ -321,7 +325,7 @@ function panelET(Lg, m, s, F) {
   const cambios = H.xi.filter(i => !cur.includes(i)).length, bien = H.xi.length === 11 && M.POS.every(p => cnt[p] === T[p]) && cambios <= 5;
   const puede = p => !(p.les > 0) && !lesion.has(p.id) && (!p.h || M.enCondiciones(Lg, Lg.hum[p.h]) || cur.includes(p.id));
   const lista = c.pl.map(i => Lg.pl[i]).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos) || (cur.includes(b.id) - cur.includes(a.id)) || b.ov - a.ov);
-  return `<div class="card" style="margin-top:16px;border-color:var(--acc)"><h3>🔁 Cambios para el segundo tiempo</h3>
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><h3>🔁 Cambios para el segundo tiempo</h3>
    <p class="mut">${F && F.et ? `Es el entretiempo: tenés ${dur(F.falta)} para mandarlos.` : 'Los podés mandar hasta que arranque el segundo tiempo.'} Podés cambiar la formación y hacer hasta 5 cambios. ${ya ? '<b class="okc">Ya mandaste cambios (los podés corregir).</b>' : 'Si no mandás nada, siguen los mismos (y si alguien se lesionó, entra el mejor de su puesto).'}</p>
    <div class="opts" style="margin:8px 0">${Object.keys(M.FORMS).map(f => `<button class="sm ${H.f === f ? 'sel' : ''}" data-htf="${f}">${f}</button>`).join('')}</div>
    <p><b class="${bien ? 'okc' : 'acc'}">${H.xi.length} de 11</b> <span class="mut">· ${M.POS.map(p => `<span class="${cnt[p] === T[p] ? '' : 'acc'}">${cnt[p]}/${T[p]} ${p}</span>`).join(' · ')} · <span class="${cambios <= 5 ? '' : 'badc'}">${cambios} de 5 cambios</span></span></p>
@@ -595,8 +599,8 @@ document.addEventListener('click', ev => {
   if (m) { const f = S.modal && S.modal.si; S.modal = null; drawModal(); if (m.dataset.modal === 'si' && f) f(); return }
   const x = ev.target.closest('[data-xi]'); if (x && !ev.target.closest('button')) return;
   const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.rol) { G.rol = b.dataset.rol; S.view = b.dataset.go || null; S.ligaCo = null; S.ligaDv = null; guardar(); render(); return }
   if (b.dataset.go) { S.view = b.dataset.go; S.ligaCo = null; S.ligaDv = null; S.xiSel = null; S.edit = null; render(); window.scrollTo(0, 0); return }
-  if (b.dataset.rol) { G.rol = b.dataset.rol; S.view = null; S.ligaCo = null; S.ligaDv = null; guardar(); render(); return }
   if (b.dataset.papel && !b.dataset.act) { S.crear = nuevoCrear(b.dataset.papel); render(); return }
   if (b.dataset.cpos) { leerCrear(); S.crear.pos = b.dataset.cpos; render(); return }
   if (b.dataset.fuerte) { leerCrear(); S.crear.fuerte = b.dataset.fuerte; render(); return }
@@ -639,6 +643,7 @@ document.addEventListener('click', ev => {
   if (a === 'aceptarVenta') { const pid = +b.dataset.pid, i = +b.dataset.i; preguntar('¿Vender a este jugador con esta oferta?', () => hacerDT({ t: 'aceptarVenta', pid, i })); return }
   if (a === 'formacion') { S.xiSel = null; return hacerDT({ t: 'formacion', f: b.dataset.f }) }
   if (a === 'mandarET') return hacerDT({ t: 'entretiempo', xi: S.ht.xi, f: S.ht.f });
+  if (a === 'abrirET') { S.htAbierto = 1; render(); return }
   if (a === 'invitar') return hacerDT({ t: 'invitar' });
   if (a === 'copiarLink') { const el = $('#invlink'); try { navigator.clipboard.writeText(el.value).then(() => toast('Link copiado.'), () => { el.select(); toast('Seleccioná el link y copialo.') }) } catch { el.select(); toast('Seleccioná el link y copialo.') } return }
   if (a === 'quitarAyudante') { const u = b.dataset.uid; preguntar('¿Sacar a este ayudante del cuerpo técnico?', () => hacerDT({ t: 'quitarAyudante', uid: u })); return }
