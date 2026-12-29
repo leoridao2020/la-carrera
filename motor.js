@@ -30,7 +30,8 @@ const PAISES = [
   { id: 'bo', n: 'Bolivia', f: '🇧🇴', lg: 'es', cf: .91 },
   { id: 've', n: 'Venezuela', f: '🇻🇪', lg: 'es', cf: .91 }];
 const PX = {}; PAISES.forEach(p => PX[p.id] = p);
-const DIVS = ['Primera', 'Segunda', 'Tercera'];
+const DIVS = ['Primera', 'Segunda', 'Tercera', 'Cuarta'];
+const DIV_INICIO = [2, 3]; // los jugadores nuevos entran en Tercera o Cuarta, y los DTs solo compran clubes de esas divisiones
 const NCLUB = 20, NFECHAS = (NCLUB - 1) * 2, MITAD = NCLUB - 1;
 const SUBEN = 2;
 
@@ -72,8 +73,8 @@ const ATR = {
   DEL: [['tir', 'Tiro'], ['dfn', 'Definición'], ['vel', 'Velocidad'], ['tec', 'Técnica'], ['cab', 'Cabezazo']]
 };
 // Nivel medio de los jugadores de la IA por división, y sueldo base (por fecha) para un jugador de ese nivel.
-const MEDIA = [70, 58, 43];
-const BASE = [15000, 4000, 1000];
+const MEDIA = [70, 60, 50, 41];
+const BASE = [15000, 5000, 1500, 600];
 const NIVEL_INICIAL = 45;
 
 // Tienda. Todo se paga con plata del juego.
@@ -131,7 +132,7 @@ function crearLiga(seed, co) {
 // ===================== personas (jugadores reales) =====================
 const proxima = L => L.total + 1; // número de la próxima fecha a jugarse
 const activo = (L, h) => h.ult >= L.total; // entró al juego para la próxima fecha o para la anterior
-const enCondiciones = (L, h) => (h.ue ?? -1) >= L.total; // entrenó para la próxima fecha o para la anterior
+const enCondiciones = (L, h) => (h.ue ?? -1) >= proxima(L); // entrenó hoy (para la fecha de esta noche)
 const nivel = h => { const v = Object.values(h.atr); return v.reduce((a, b) => a + b, 0) / v.length };
 const bonBot = h => h.it.bot ? TX[h.it.bot].bon : 0;
 const nivelEf = (L, p) => { if (!p.h) return p.ov; const h = L.hum[p.h]; return nivel(h) + bonBot(h) - (h.en < 30 ? 3 : 0) };
@@ -140,7 +141,7 @@ const prestigio = h => (h.it.pre || []).reduce((s, id) => s + TX[id].pr, 0) + (h
 function salario(L, dv, nv) { return Math.max(100, Math.round(BASE[dv] * PX[L.co].cf * cl(1 + (nv - MEDIA[dv]) / 25, .6, 2.5) / 50) * 50) }
 const ganancia = (h, a, L) => { const v = h.atr[a]; let g = 2.2 * ((99 - v) / 54) ** 2; const e = h.it.ent ? TX[h.it.ent].mul : 1; g *= e; if (h.en < 35) g *= .5;
   if (L) { const c = L.clubs[L.pl[h.pid].c]; if (c && c.dt && c.ob && c.ob.cen) g *= 1 + .1 * c.ob.cen } return r2(Math.min(g, 99 - v)) };
-const gasto = h => h.it.nut === 'n2' ? 9 : h.it.nut === 'n1' ? 12 : 18;
+const gasto = h => h.it.nut === 'n2' ? 6 : h.it.nut === 'n1' ? 9 : 12;
 const recupera = h => h.it.nut === 'n2' ? 45 : h.it.nut === 'n1' ? 40 : 30;
 function noticia(L, txt, uid) { L.news.unshift({ n: L.total, t: txt, u: uid || null }); if (L.news.length > 80) L.news.length = 80 }
 
@@ -158,14 +159,15 @@ function crearJugador(L, uid, d) {
   const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
   const h = {
     uid, nombre, pos: d.pos, dorsal: cl(Math.floor(+d.dorsal || 10), 1, 99), look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) },
-    atr, en: 100, plata: 1000, sueldo: 0, it: { pre: [] }, ult: proxima(L), ue: proxima(L), contrato: { hasta: L.temp }, banco: 0, libre: 0, hoy: null, mas: 0, est: { pj: 0, g: 0, as: 0, cal: 0, fig: 0 }, hist: [], ofertas: [], tit: 0, alta: L.total, bot: !!d.bot
+    atr, en: 100, plata: 1000, sueldo: 0, it: { pre: [] }, ult: proxima(L), ue: -1, contrato: { hasta: L.temp }, banco: 0, libre: 0, hoy: null, mas: 0, est: { pj: 0, g: 0, as: 0, cal: 0, fig: 0 }, hist: [], ofertas: [], tit: 0, alta: L.total, bot: !!d.bot
   };
-  // El juego elige el club: de la última división, el que ya tenga más personas y todavía tenga lugar de titular en esa posición.
-  const dv = DIVS.length - 1, r = rng(L.seed, 'alta', uid);
-  const cands = L.divs[dv].map(cid => ({ cid, hp: humanosEn(L, cid, d.pos), ht: humanosEn(L, cid), z: r() }));
+  // El juego elige el club, en Tercera o Cuarta: el que ya tenga más personas y todavía tenga lugar de titular en esa posición
+  // (a igualdad, Cuarta, que es la que va con el nivel inicial).
+  const r = rng(L.seed, 'alta', uid);
+  const cands = DIV_INICIO.flatMap(dd => L.divs[dd]).map(cid => ({ cid, dv: L.clubs[cid].dv, hp: humanosEn(L, cid, d.pos), ht: humanosEn(L, cid), z: r() }));
   const libres = cands.filter(x => x.hp < FORM[d.pos]);
-  const lista = (libres.length ? libres : cands).sort((a, b) => b.ht - a.ht || a.hp - b.hp || a.z - b.z);
-  const cid = lista[0].cid, c = L.clubs[cid];
+  const lista = (libres.length ? libres : cands).sort((a, b) => b.ht - a.ht || a.hp - b.hp || b.dv - a.dv || a.z - b.z);
+  const cid = lista[0].cid, c = L.clubs[cid], dv = c.dv;
   const p = { id: L.pl.length, n: nombre, pos: d.pos, ov: NIVEL_INICIAL, c: cid, les: 0, g: 0, as: 0, h: uid };
   L.pl.push(p); h.pid = p.id; L.hum[uid] = h;
   // El jugador de la IA más flojo de esa posición deja el club (así el plantel sigue en 18).
@@ -256,15 +258,19 @@ function transferir(L, h, o) {
 // El DT compra un club con su plata. La caja del club paga los sueldos y las obras; el DT cobra un sueldo de la caja.
 const TACS = { def: 'Defensiva', equ: 'Equilibrada', ofe: 'Ofensiva' };
 const TM = { def: [.85, .82], equ: [1, 1], ofe: [1.15, 1.12] }; // [mis goles, goles del rival]
-const VALOR_BASE = [3000000, 600000, 100000], CAJA_INI = [800000, 150000, 30000];
-const SPONSOR = [150000, 36000, 9000], ENTRADA = [180000, 45000, 12000], PREMIO_V = [40000, 10000, 3000];
-const SUELDO_DT = [20000, 5000, 1200], PREMIO_DT_PERSONA = [2000, 500, 150], PREMIO_CAMP = [500000, 100000, 25000], PREMIO_ASC = 50000;
-const DT_PLATA = 150000, PL_MIN = 14, PL_MAX = 25, ROJO_MAX = 5, BANCO_MAX = 3;
+const CAJA_INI = [800000, 250000, 80000, 30000]; // plata que trae la caja de un club cuando se compra
+const SPONSOR = [240000, 73000, 26000, 11000], ENTRADA = [210000, 65000, 23000, 9500], PREMIO_V = [40000, 15000, 5000, 2000];
+const PREMIO_PERSONA = [2000, 600, 200, 80]; // los sponsors pagan más por cada persona titular
+const PREMIO_CAMP = [500000, 150000, 50000, 20000], PREMIO_ASC = [0, 150000, 50000, 20000]; // a la caja del club
+const PRECIO_CLUB_USD = 10; // comprar un club se paga con plata real
+const PL_MIN = 14, PL_MAX = 25, ROJO_MAX = 5, BANCO_MAX = 3;
 const OBRAS = {
   cen: { n: 'Centro de entrenamiento', d: '+10% de entrenamiento por nivel para tus jugadores', p: [50000, 250000, 1000000] },
   med: { n: 'Cuerpo médico', d: '−20% de lesiones por nivel', p: [40000, 200000, 800000] },
   est: { n: 'Estadio', d: '+25% de plata de entradas por nivel', p: [60000, 300000, 1200000] }
 };
+const FACT_OBRA = [4, 2, 1, .5]; // las obras cuestan más en las divisiones de arriba
+const precioObra = (c, k) => Math.round(OBRAS[k].p[(c.ob && c.ob[k]) || 0] * FACT_OBRA[c.dv] / 1000) * 1000;
 const CAMISETAS = ['Lisa', 'Rayas verticales', 'Banda diagonal', 'Mitad y mitad', 'Franja horizontal'];
 const ESC_FORMAS = ['Escudo', 'Círculo', 'Rombo'], ESC_DIS = ['Liso', 'Franja vertical', 'Banda', 'Mitad'], ESC_SIM = ['Ninguno', 'Estrella', 'Pelota', 'Sol', 'Rayo', 'Corona'];
 // Nombres de clubes reales (y malas palabras) que no se pueden usar al renombrar un club.
@@ -287,15 +293,10 @@ function nombreValido(L, n, cid) {
   if (L.clubs.some(c => c.id !== cid && norm(c.n) === norm(n))) return 'Ya hay un club con ese nombre.';
   return null;
 }
-const salAI = (L, ov) => Math.max(100, Math.round(1000 * PX[L.co].cf * Math.exp((ov - 46) / 9.5) / 50) * 50);
+const salAI = (L, ov) => Math.max(100, Math.round(600 * PX[L.co].cf * Math.exp((ov - 41) / 9.5) / 50) * 50);
 const valorJug = (L, ov) => salAI(L, ov) * 25;
 const sueldoDe = (L, p) => p.h ? L.hum[p.h].sueldo : salAI(L, p.ov);
 const planilla = (L, c) => c.pl.reduce((s, i) => s + sueldoDe(L, L.pl[i]), 0);
-const invertido = c => Object.keys(OBRAS).reduce((s, k) => s + OBRAS[k].p.slice(0, (c.ob && c.ob[k]) || 0).reduce((a, b) => a + b, 0), 0);
-function valorClub(L, c) {
-  const avg = c.pl.reduce((s, i) => s + L.pl[i].ov, 0) / (c.pl.length || 1);
-  return Math.max(20000, Math.round((VALOR_BASE[c.dv] * PX[L.co].cf * cl(1 + (avg - MEDIA[c.dv]) / 15, .5, 2) + invertido(c) * .6 + (c.caja ?? CAJA_INI[c.dv])) / 1000) * 1000);
-}
 const mercadoAbierto = L => L.f < 6 || (L.f >= MITAD && L.f < MITAD + 6);
 const dtActivo = (L, c) => !!(c.dt && L.dts[c.dt] && L.dts[c.dt].ult >= L.total - 6);
 const clausula = h => h.sueldo * 40;
@@ -309,7 +310,7 @@ function crearDT(L, uid, d) {
   const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 28);
   if (nombre.length < 3) return { err: 'Poné un nombre de al menos 3 letras.' };
   const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
-  L.dts[uid] = { uid, nombre, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) }, plata: DT_PLATA, club: null, hist: [], tit: 0, ult: proxima(L), alta: L.total, bot: !!d.bot };
+  L.dts[uid] = { uid, nombre, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) }, club: null, pagos: [], hist: [], tit: 0, ult: proxima(L), alta: L.total, bot: !!d.bot };
   L.dts[uid].hist.push({ n: L.total, temp: L.temp, t: 'Empezó su carrera de DT.' });
   return { ok: 1 };
 }
@@ -320,19 +321,21 @@ function accionDT(L, uid, a) {
   D.ult = nx;
   if (t === 'ping') return { ok: 1 }; // solo marca que el DT entró
   if (t === 'comprarClub') {
+    // El pago (US$ 10) lo confirma el servidor de pagos; acá llega el número de pago ya verificado.
     const nc = L.clubs[a.cid]; if (!nc) return { err: 'Ese club no existe.' };
+    if (!a.pago) return { err: 'Falta el pago del club.' };
+    if (D.pagos.includes(a.pago)) return { err: 'Ese pago ya se usó.' };
+    if (!DIV_INICIO.includes(nc.dv)) return { err: `Solo se pueden comprar clubes de ${DIV_INICIO.map(d => DIVS[d]).join(' y ')}. A Primera y Segunda se llega ascendiendo.` };
     if (nc.dt) return { err: 'Ese club ya tiene dueño.' };
-    const venta = c ? Math.round(valorClub(L, c) * .8) : 0, precio = valorClub(L, nc);
-    if (D.plata + venta < precio) return { err: `No te alcanza: el club vale ${precio} y tenés ${D.plata + venta}${c ? ' (contando la venta de tu club)' : ''}.` };
-    if (c) soltarClub(L, D, c, `Vendió ${c.n} por ${venta}.`);
-    D.plata += venta - precio;
-    nc.dt = uid; nc.caja = nc.caja ?? CAJA_INI[nc.dv]; nc.xi = null; nc.tac = 'equ'; nc.rojo = 0; nc.ob = nc.ob || { cen: 0, med: 0, est: 0 }; nc.cn = null;
-    D.club = nc.id; D.hist.push({ n: L.total, temp: L.temp, t: `Compró ${nc.n} (${DIVS[nc.dv]}) por ${precio}.` });
+    if (c) soltarClub(L, D, c, `Dejó ${c.n}.`);
+    D.pagos.push(String(a.pago));
+    nc.dt = uid; nc.caja = CAJA_INI[nc.dv]; nc.xi = null; nc.tac = 'equ'; nc.rojo = 0; nc.ob = { cen: 0, med: 0, est: 0 }; nc.cn = null;
+    D.club = nc.id; D.hist.push({ n: L.total, temp: L.temp, t: `Compró ${nc.n} (${DIVS[nc.dv]}).` });
     noticia(L, `${D.nombre} compró ${nc.n} y es el nuevo DT.`, uid);
     return { ok: 1, msg: `¡Compraste ${nc.n}! Ahora podés cambiarle el nombre, el escudo y la camiseta.` };
   }
   if (!c) return { err: 'Primero tenés que comprar un club.' };
-  if (t === 'venderClub') { const v = Math.round(valorClub(L, c) * .8); soltarClub(L, D, c, `Vendió ${c.n} por ${v}.`); D.plata += v; return { ok: 1, msg: `Vendiste el club por ${v}.` } }
+  if (t === 'dejarClub') { const n = c.n; soltarClub(L, D, c, `Dejó ${n}.`); return { ok: 1, msg: `Dejaste ${n}. El club vuelve a la IA.` } }
   if (t === 'alinear') {
     const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i));
     if (xi.length !== 11) return { err: 'Elegí 11 titulares.' };
@@ -343,7 +346,7 @@ function accionDT(L, uid, a) {
   if (t === 'auto') { c.xi = null; return { ok: 1, msg: 'Ahora el equipo lo arma tu ayudante: los mejores de cada puesto, con las personas activas primero.' } }
   if (t === 'obra') {
     const O = OBRAS[a.k]; if (!O) return { err: 'Esa obra no existe.' }; const lv = c.ob[a.k] || 0;
-    if (lv >= 3) return { err: 'Ya está al máximo.' }; const p = O.p[lv];
+    if (lv >= 3) return { err: 'Ya está al máximo.' }; const p = precioObra(c, a.k);
     if (c.caja < p) return { err: 'No hay plata suficiente en la caja del club.' };
     c.caja -= p; c.ob[a.k] = lv + 1; noticia(L, `${c.n} mejoró su ${O.n.toLowerCase()} (nivel ${lv + 1}).`);
     return { ok: 1, msg: `${O.n}: ahora es nivel ${lv + 1}.` };
@@ -401,11 +404,9 @@ function economia(L, partidos, n) {
   L.clubs.forEach(c => {
     if (!c.dt) return; const D = L.dts[c.dt], cf = PX[L.co].cf, r0 = res[c.id] || [0, 0, 0, []];
     const ing = { sponsor: Math.round(SPONSOR[c.dv] * cf), entradas: r0[2] ? Math.round(ENTRADA[c.dv] * cf * (1 + .25 * (c.ob.est || 0))) : 0, premios: r0[0] > r0[1] ? PREMIO_V[c.dv] : 0 };
-    const gas = { sueldos: planilla(L, c), dt: SUELDO_DT[c.dv] };
-    const pers = r0[3].filter(i => L.pl[i].h).length, pd = pers * PREMIO_DT_PERSONA[c.dv];
-    c.caja += ing.sponsor + ing.entradas + ing.premios - gas.sueldos - gas.dt;
-    D.plata += SUELDO_DT[c.dv] + pd;
-    D.ultimo = { n, sueldo: SUELDO_DT[c.dv], premio: pd, pers };
+    const pers = r0[3].filter(i => L.pl[i].h).length; ing.personas = pers * PREMIO_PERSONA[c.dv];
+    const gas = { sueldos: planilla(L, c) };
+    c.caja += ing.sponsor + ing.entradas + ing.premios + ing.personas - gas.sueldos;
     c.fin = { n, ing, gas, pers };
     c.rojo = c.caja < 0 ? (c.rojo || 0) + 1 : 0;
     if (c.rojo === 2) noticia(L, `⚠️ La caja de ${c.n} está en rojo. Si sigue así ${ROJO_MAX} fechas seguidas, perdés el club.`, c.dt);
@@ -532,14 +533,14 @@ function jugarFecha(L, t, vel) {
       if (as) { premio += as * Math.round(h.sueldo * .1); det.push(`${as} asistencia${as > 1 ? 's' : ''}`) }
       if (gf > gc) { premio += Math.round(h.sueldo * .25); det.push('victoria') }
       if (m.fig === p.id) { premio += Math.round(h.sueldo * .3); h.est.fig++; det.push('figura') }
-      h.en = Math.max(0, h.en - (h.it.nut === 'n2' ? 6 : h.it.nut === 'n1' ? 8 : 12));
+      h.en = Math.max(0, h.en - (h.it.nut === 'n2' ? 4 : h.it.nut === 'n1' ? 6 : 8));
       // Jugar también enseña un poquito.
       Object.keys(h.atr).forEach(a => { h.atr[a] = r2(Math.min(99, h.atr[a] + .06 * ((99 - h.atr[a]) / 54))) });
     }
     h.plata += h.sueldo + premio;
     let gastos = 0;
     ['ent', 'nut'].forEach(cat => { const id = h.it[cat]; if (!id) return; const it = TX[id]; if (h.plata >= it.p) { h.plata -= it.p; gastos += it.p } else { delete h.it[cat]; noticia(L, `No te alcanzó la plata y se canceló: ${it.n}.`, h.uid) } });
-    h.en = Math.min(100, h.en + 8);
+    h.en = Math.min(100, h.en + 15);
     h.ultimo = { n, jugo: !!j, premio, det, gastos, sueldo: h.sueldo, les: p.les > 0 };
     if (j && j[0].les.some(([i]) => i === p.id)) noticia(L, `Te lesionaste: te perdés ${p.les - 1} fecha${p.les - 1 > 1 ? 's' : ''}. El kinesiólogo te puede recuperar antes.`, h.uid);
     h.ofertas = h.ofertas.filter(o => o.hasta >= n + 1);
@@ -578,14 +579,14 @@ function ofertas(L, cuando) {
 function finTemporada(L) {
   const T = L.divs.map((_, d) => tabla(L, d)), r = rng(L.seed, 'fin', L.temp);
   const camp = T.map(t => t[0].id); L.camp.push({ temp: L.temp, c: camp });
-  camp.forEach((id, d) => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; D.plata += PREMIO_CAMP[d]; D.tit++; D.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_CAMP[d]}).` }) } });
+  camp.forEach((id, d) => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; cc.caja += PREMIO_CAMP[d]; D.tit++; D.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_CAMP[d]} para la caja).` }) } });
   camp.forEach((id, d) => { noticia(L, `🏆 ${L.clubs[id].n} salió campeón de ${DIVS[d]} (temporada ${L.temp}).`); L.clubs[id].pl.forEach(i => { const p = L.pl[i]; if (p.h) { const h = L.hum[p.h]; h.tit++; h.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${L.clubs[id].n}.` }) } }) });
   const nuevos = L.divs.map(ids => ids.slice());
   for (let d = 0; d < DIVS.length - 1; d++) {
     const bajan = T[d].slice(-SUBEN).map(x => x.id), suben = T[d + 1].slice(0, SUBEN).map(x => x.id);
     nuevos[d] = nuevos[d].filter(id => !bajan.includes(id)).concat(suben);
     nuevos[d + 1] = nuevos[d + 1].filter(id => !suben.includes(id)).concat(bajan);
-    suben.forEach(id => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; D.plata += PREMIO_ASC; D.hist.push({ n: L.total, temp: L.temp, t: `Ascendió a ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_ASC}).` }) } });
+    suben.forEach(id => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; cc.caja += PREMIO_ASC[d + 1]; D.hist.push({ n: L.total, temp: L.temp, t: `Ascendió a ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_ASC[d + 1]} para la caja).` }) } });
     suben.forEach(id => { L.clubs[id].dv = d; mov(id, `ascendió a ${DIVS[d]}`, +3) });
     bajan.forEach(id => { L.clubs[id].dv = d + 1; mov(id, `descendió a ${DIVS[d + 1]}`, -3) });
   }
@@ -614,8 +615,8 @@ const API = {
   VERSION: 2, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proxima21, debidas,
-  TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, SUELDO_DT, DT_PLATA,
-  crearDT, accionDT, valorClub, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
+  TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, PRECIO_CLUB_USD, CAJA_INI, PREMIO_PERSONA,
+  crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Motor = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

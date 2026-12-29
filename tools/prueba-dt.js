@@ -7,18 +7,18 @@ for (let i = 0; i < 12; i++) { const pos = M.POS[i % 4]; ok(M.crearJugador(L, 'j
 ok(M.crearDT(L, 'dt1', { nombre: 'Profe Uno' }));
 ok(M.crearDT(L, 'dt2', { nombre: 'Profe Dos' }));
 const D = L.dts.dt1;
-const baratos = L.clubs.filter(c => c.dv === 2).sort((a, b) => M.valorClub(L, a) - M.valorClub(L, b));
-console.log('precios Tercera', M.valorClub(L, baratos[0]), '-', M.valorClub(L, baratos[19]), '· Segunda desde', Math.min(...L.clubs.filter(c => c.dv === 1).map(c => M.valorClub(L, c))), '· plata DT', D.plata);
-console.log(M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.clubs.find(c => c.dv === 1).id }).err);
-const club = L.clubs[ok(M.accionDT(L, 'dt1', { t: 'comprarClub', cid: baratos[0].id })) && D.club];
-ok(M.accionDT(L, 'dt2', { t: 'comprarClub', cid: baratos[1].id }));
-console.log('compró', club.n, 'caja', club.caja, 'plata DT', D.plata);
+console.log('Primera:', M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.divs[0][0], pago: 'p0' }).err);
+console.log('sin pago:', M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.divs[3][0] }).err);
+const club = L.clubs[ok(M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.divs[3][0], pago: 'pago-1' })) && D.club];
+ok(M.accionDT(L, 'dt2', { t: 'comprarClub', cid: L.divs[3][1], pago: 'pago-2' }));
+console.log('pago repetido:', M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.divs[2][5], pago: 'pago-1' }).err);
+console.log('compró', club.n, M.DIVS[club.dv], 'caja', club.caja, 'sueldos', M.planilla(L, club));
 console.log('nombre real:', M.accionDT(L, 'dt1', { t: 'editar', n: 'Club Atlético Boca Juniors' }).err);
 console.log('mala palabra:', M.accionDT(L, 'dt1', { t: 'editar', n: 'Los Pelotudos FC' }).err);
 ok(M.accionDT(L, 'dt1', { t: 'editar', n: 'Los Pibes del Sur', sh: 'lps', c1: '#123456', c2: '#ffffff', cam: 1, esc: { f: 1, d: 2, s: 1 } }));
 console.log('segundo cambio:', M.accionDT(L, 'dt1', { t: 'editar', n: 'Otro Nombre FC' }).err, '· ahora:', club.n, club.sh);
 // fichar un jugador libre / de la IA
-const ia = L.pl.find(p => !p.h && p.c >= 0 && L.clubs[p.c].dv === 2 && !L.clubs[p.c].dt && p.pos === 'DEL' && p.ov >= 43 && p.ov <= 45);
+const ia = L.pl.find(p => !p.h && p.c >= 0 && L.clubs[p.c].dv === 3 && !L.clubs[p.c].dt && p.pos === 'DEL' && p.ov >= 40 && p.ov <= 43);
 console.log(ok(M.accionDT(L, 'dt1', { t: 'ficharIA', pid: ia.id })).msg, 'plantel', club.pl.length);
 // oferta a una persona de otro club
 const target = Object.values(L.hum).find(h => L.pl[h.pid].c !== club.id);
@@ -36,14 +36,14 @@ console.log('persona en el banco:', target.banco, 'libre', target.libre, '· caj
 console.log(ok(M.accion(L, target.uid, { t: 'irme' })).msg);
 // sin entrenar no juega
 const vago = Object.values(L.hum).find(h => !L.clubs[L.pl[h.pid].c].dt);
-M.jugarFecha(L); M.jugarFecha(L);
-console.log('no entrenó 2 días → en condiciones:', M.enCondiciones(L, vago), '· titular:', M.alineacion(L, L.pl[vago.pid].c).xi.includes(vago.pid));
+M.jugarFecha(L);
+console.log('no entrenó hoy → en condiciones:', M.enCondiciones(L, vago), '· titular:', M.alineacion(L, L.pl[vago.pid].c).xi.includes(vago.pid));
 // obra y temporada entera
-ok(M.accionDT(L, 'dt1', { t: 'obra', k: 'cen' }));
+console.log('obra centro de entrenamiento cuesta', M.precioObra(club, 'cen'), '· caja', club.caja); club.caja += 30000; ok(M.accionDT(L, 'dt1', { t: 'obra', k: 'cen' }));
 const caja0 = club.caja;
 for (let f = L.f; f < M.NFECHAS; f++) { M.accionDT(L, 'dt1', { t: 'tactica', tac: 'equ' }); M.jugarFecha(L) }
-console.log('fin de temporada · caja', caja0, '→', club.caja, '· plata DT', D.plata, '· DT2 club', L.dts.dt2.club, '· div', M.DIVS[club.dv]);
+console.log('fin de temporada · caja', caja0, '→', club.caja, '· DT2 club', L.dts.dt2.club, '· div', M.DIVS[club.dv]);
 console.log(D.hist.map(x => x.t).join(' | '));
 const A = M.crearLiga('x', 'cl'), B = M.crearLiga('x', 'cl');
-[A, B].forEach(X => { M.crearDT(X, 'd', { nombre: 'Dd' }); M.accionDT(X, 'd', { t: 'comprarClub', cid: 50 }); for (let i = 0; i < 6; i++) M.jugarFecha(X) });
+[A, B].forEach(X => { M.crearDT(X, 'd', { nombre: 'Dd' }); M.accionDT(X, 'd', { t: 'comprarClub', cid: X.divs[3][3], pago: 'x' }); for (let i = 0; i < 6; i++) M.jugarFecha(X) });
 console.log('determinista', JSON.stringify(A) === JSON.stringify(B));
