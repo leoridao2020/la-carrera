@@ -388,23 +388,21 @@ function accionDT(L, uid, a) {
     const malo = xi.find(i => { const p = L.pl[i]; return p.les > 0 || lesion.has(i) || (p.h && !enCondiciones(L, L.hum[p.h]) && !cur.includes(i)) });
     if (malo != null) return { err: `${L.pl[malo].n} no puede entrar (lesionado o no entrenó hoy).` };
     if (xi.length !== 11) return { err: 'Elegí 11 jugadores para el segundo tiempo.' };
-    const T = { ARQ: 1, DEF: F[0], MED: F[1], DEL: F[2] }, mal = POS.find(pos => xi.filter(i => L.pl[i].pos === pos).length !== T[pos]);
-    if (mal) return { err: `Con la formación ${f} van ${T.ARQ} arquero, ${T.DEF} defensores, ${T.MED} mediocampistas y ${T.DEL} delanteros.` };
+    const T = { ARQ: 1, DEF: F[0], MED: F[1], DEL: F[2] }, pref = limpiarPref(xi, a.ps), ps = asignar(L, xi, T, pref), fuera = xi.filter(i => ps[i] !== L.pl[i].pos).length;
     const cambios = xi.filter(i => !cur.includes(i)).length;
     if (cambios > 5) return { err: 'Podés hacer hasta 5 cambios.' };
-    c.ht = { n: L.ult.n, xi, f, tac: TACS[a.tac] ? a.tac : c.tac };
-    return { ok: 1, msg: cambios ? `Listo: ${cambios} cambio${cambios > 1 ? 's' : ''} y formación ${f} para el segundo tiempo.` : `Listo: formación ${f} para el segundo tiempo.` };
+    c.ht = { n: L.ult.n, xi, f, ps: pref, tac: TACS[a.tac] ? a.tac : c.tac };
+    return { ok: 1, msg: (cambios ? `Listo: ${cambios} cambio${cambios > 1 ? 's' : ''} y formación ${f} para el segundo tiempo.` : `Listo: formación ${f} para el segundo tiempo.`) + (fuera ? ` Ojo: ${fuera} fuera de su puesto (juega${fuera > 1 ? 'n' : ''} con ${FUERA} menos).` : '') };
   }
-  if (t === 'formacion') { if (!FORMS[a.f]) return { err: 'Esa formación no existe.' }; c.form = a.f; c.xi = null; return { ok: 1, msg: `Formación ${a.f}. Elegí los titulares (o dejá que el juego los arme).` } }
+  if (t === 'formacion') { if (!FORMS[a.f]) return { err: 'Esa formación no existe.' }; c.form = a.f; c.xps = null; return { ok: 1, msg: `Formación ${a.f}. Elegí los titulares (o dejá que el juego los arme).` } }
   if (t === 'alinear') {
     const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i)), T = formDe(c);
     if (xi.length !== 11) return { err: 'Elegí 11 titulares.' };
-    const mal = POS.find(pos => xi.filter(i => L.pl[i].pos === pos).length !== T[pos]);
-    if (mal) return { err: `Con la formación ${c.form || '4-3-3'} van ${T.ARQ} arquero, ${T.DEF} defensores, ${T.MED} mediocampistas y ${T.DEL} delanteros.` };
-    c.xi = xi; if (TACS[a.tac]) c.tac = a.tac; return { ok: 1, msg: 'Guardaste el equipo.' };
+    const pref = limpiarPref(xi, a.ps), ps = asignar(L, xi, T, pref), fuera = xi.filter(i => ps[i] !== L.pl[i].pos).length;
+    c.xi = xi; c.xps = pref; if (TACS[a.tac]) c.tac = a.tac; return { ok: 1, msg: 'Guardaste el equipo.' + (fuera ? ` Ojo: ${fuera} fuera de su puesto (juega${fuera > 1 ? 'n' : ''} con ${FUERA} menos).` : '') };
   }
   if (t === 'tactica') { if (!TACS[a.tac]) return { err: 'Táctica desconocida.' }; c.tac = a.tac; return { ok: 1, msg: `Táctica: ${TACS[a.tac].toLowerCase()}.` } }
-  if (t === 'auto') { c.xi = null; return { ok: 1, msg: 'Ahora el equipo se arma automático: los mejores de cada puesto que entrenaron, con tu formación.' } }
+  if (t === 'auto') { c.xi = null; c.xps = null; return { ok: 1, msg: 'Ahora el equipo se arma automático: los mejores de cada puesto que entrenaron, con tu formación.' } }
   if (t === 'obra') {
     const O = OBRAS[a.k]; if (!O) return { err: 'Esa obra no existe.' }; const lv = c.ob[a.k] || 0;
     if (lv >= 3) return { err: 'Ya está al máximo.' }; const p = precioObra(c, a.k);
@@ -502,7 +500,23 @@ function economia(L, partidos, n) {
 
 // ===================== equipo titular =====================
 // Juegan los que entrenaron ese día. Una persona que no entrenó solo juega si en su puesto no queda nadie más (entra la mejor).
-// La IA pone a los mejores de cada puesto (4-3-3); si el club tiene DT humano, decide él.
+// Fuera de su puesto: un jugador que ocupa un lugar que no es el suyo juega con 5 puntos menos.
+const FUERA = 5;
+const nivelEn = (L, p, pos) => nivelEf(L, p) - (pos && pos !== p.pos ? FUERA : 0);
+// Reparte a los 11 en los lugares de la formación (T): primero cada uno en su puesto (los mejores primero);
+// los que sobran ocupan los lugares que quedan, lo más cerca posible de su puesto (un defensor en el medio antes que adelante).
+// pref: lugares que eligió el cuerpo técnico a mano (se respetan si hay lugar en esa línea).
+function asignar(L, xi, T, pref) {
+  const ps = {}, libres = { ...T }, resto = [];
+  if (pref) xi.forEach(i => { const q = pref[i]; if (POS.includes(q) && libres[q] > 0) { ps[i] = q; libres[q]-- } });
+  const orden = xi.filter(i => !ps[i]).sort((a, b) => nivelEf(L, L.pl[b]) - nivelEf(L, L.pl[a]) || a - b);
+  orden.forEach(i => { const p = L.pl[i]; if (libres[p.pos] > 0) { ps[i] = p.pos; libres[p.pos]-- } else resto.push(i) });
+  resto.forEach(i => { const k = POS.indexOf(L.pl[i].pos), pos = POS.filter(q => libres[q] > 0).sort((a, b) => (a === 'ARQ') - (b === 'ARQ') || Math.abs(POS.indexOf(a) - k) - Math.abs(POS.indexOf(b) - k))[0] || L.pl[i].pos; ps[i] = pos; if (libres[pos] > 0) libres[pos]-- });
+  return ps;
+}
+const limpiarPref = (xi, ps) => { const o = {}; if (ps && typeof ps === 'object') xi.forEach(i => { if (POS.includes(ps[i])) o[i] = ps[i] }); return o };
+const formaDeXi = (L, ps) => { const T = { ARQ: 0, DEF: 0, MED: 0, DEL: 0 }; Object.values(ps).forEach(q => T[q]++); return T };
+// La IA pone a los mejores de cada puesto (4-3-3); si el club tiene DT humano, decide él (puede poner a alguien fuera de su puesto).
 function alineacion(L, cid) {
   const c = L.clubs[cid], usados = new Set(), xi = [];
   const sanos = c.pl.map(i => L.pl[i]).filter(p => !(p.les > 0));
@@ -514,16 +528,17 @@ function alineacion(L, cid) {
   const cuenta = pos => xi.filter(i => L.pl[i].pos === pos).length;
   const dtElige = !!(c.dt && c.xi && dtActivo(L, c));
   const T = formDe(c); // 4-3-3, o la formación que eligió el DT
-  if (dtElige) { // el DT eligió: se respeta a los que entrenaron, y si falta alguien se completa en el mismo puesto
-    c.xi.map(i => L.pl[i]).filter(p => p && p.c === c.id).forEach(p => { if (ok.includes(p) && !usados.has(p.id) && cuenta(p.pos) < T[p.pos]) tomar(p) });
+  if (dtElige) { // el DT eligió: se respeta a los que entrenaron (aunque estén fuera de su puesto); si falta alguien, se completa
+    c.xi.map(i => L.pl[i]).filter(p => p && p.c === c.id).forEach(p => { if (ok.includes(p) && !usados.has(p.id) && xi.length < 11) tomar(p) });
   } else POS.forEach(pos => ok.filter(p => p.pos === pos).sort(orden).slice(0, T[pos]).forEach(tomar));
-  POS.forEach(pos => { while (cuenta(pos) < T[pos]) { const p = libre(ok, x => x.pos === pos) || libre(reserva, x => x.pos === pos); if (!p) break; tomar(p) } });
+  const falta = pos => T[pos] - Object.values(asignar(L, xi, T)).filter(q => q === pos).length;
+  POS.forEach(pos => { while (xi.length < 11 && falta(pos) > 0) { const p = libre(ok, x => x.pos === pos) || libre(reserva, x => x.pos === pos); if (!p) break; tomar(p) } });
   while (xi.length < 11) { const p = libre(ok, x => x.pos !== 'ARQ') || libre(reserva, x => x.pos !== 'ARQ') || libre(ok) || libre(reserva); if (!p) break; tomar(p) }
   const banco = ok.concat(reserva).filter(p => !usados.has(p.id)).sort(orden).map(p => p.id);
-  return { xi, banco, les: c.pl.filter(i => L.pl[i].les > 0), sin: reserva.map(p => p.id), dt: dtElige ? 1 : 0 };
+  return { xi, ps: asignar(L, xi, T, dtElige ? c.xps : null), banco, les: c.pl.filter(i => L.pl[i].les > 0), sin: reserva.map(p => p.id), dt: dtElige ? 1 : 0 };
 }
-function lineas(L, xi) {
-  const m = { ARQ: [], DEF: [], MED: [], DEL: [] }; xi.forEach(i => { const p = L.pl[i]; m[p.pos].push(nivelEf(L, p)) });
+function lineas(L, xi, ps) {
+  const m = { ARQ: [], DEF: [], MED: [], DEL: [] }; xi.forEach(i => { const p = L.pl[i], pos = (ps && ps[i]) || p.pos; m[pos].push(nivelEn(L, p, pos)) });
   const av = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 30;
   return { arq: av(m.ARQ), def: av(m.DEF), med: av(m.MED), del: av(m.DEL), n: { DEF: m.DEF.length, MED: m.MED.length, DEL: m.DEL.length } };
 }
@@ -533,17 +548,19 @@ const PESO_GOL = { ARQ: .02, DEF: .8, MED: 2.4, DEL: 5 }, PESO_AS = { ARQ: .1, D
 // El partido se juega en dos tiempos. Entre uno y otro, el cuerpo técnico puede cambiar formación y jugadores.
 function iniciar(L, h, a) {
   const A = [alineacion(L, h), alineacion(L, a)];
-  return { h, a, g: [0, 0], ev: [], xi: [A[0].xi.slice(), A[1].xi.slice()], tit: [A[0].xi.slice(), A[1].xi.slice()], jug: [A[0].xi.slice(), A[1].xi.slice()], st: { g: {}, as: {}, ata: {}, rem: {} }, les: [], cam: [0, 0] };
+  return { h, a, g: [0, 0], ev: [], ps: [A[0].ps, A[1].ps], xi: [A[0].xi.slice(), A[1].xi.slice()], tit: [A[0].xi.slice(), A[1].xi.slice()], jug: [A[0].xi.slice(), A[1].xi.slice()], st: { g: {}, as: {}, ata: {}, rem: {} }, les: [], cam: [0, 0] };
 }
 function mitad(L, m, half, r) {
-  const R = m.xi.map(xi => lineas(L, xi)), c0 = (half - 1) * 45 + 1, min = () => c0 + Math.floor(r() * 45);
+  if (!m.ps) m.ps = m.xi.map(xi => { const o = {}; xi.forEach(i => o[i] = L.pl[i].pos); return o });
+  const R = m.xi.map((xi, s) => lineas(L, xi, m.ps[s])), c0 = (half - 1) * 45 + 1, min = () => c0 + Math.floor(r() * 45);
   // Más delanteros: más ataque; más defensores: más defensa (comparado con el 4-3-3).
   const att = s => .55 * R[s].del + .45 * R[s].med + (R[s].n.DEL - 3) * 1.2 + (R[s].n.MED - 3) * .5, dfn = s => .5 * R[s].def + .25 * R[s].arq + .25 * R[s].med + (R[s].n.DEF - 4) * 1.2 + (R[s].n.MED - 3) * .5;
   const lam = [cl(1.22 * Math.exp((att(0) - dfn(1)) / 13) * 1.1, .15, 4.5), cl(1.22 * Math.exp((att(1) - dfn(0)) / 13) * .92, .15, 4.5)];
   const tc = [L.clubs[m.h].dt ? TM[L.clubs[m.h].tac || 'equ'] : TM.equ, L.clubs[m.a].dt ? TM[L.clubs[m.a].tac || 'equ'] : TM.equ];
   lam[0] = cl(lam[0] * tc[0][0] * tc[1][1], .15, 4.5) / 2; lam[1] = cl(lam[1] * tc[1][0] * tc[0][1], .15, 4.5) / 2;
-  const peso = (xi, W) => xi.map(i => { const p = L.pl[i]; return W[p.pos] * (nivelEf(L, p) / 60) ** 2 });
-  const arq = s => m.xi[s].find(i => L.pl[i].pos === 'ARQ') ?? m.xi[s][0], st = m.st;
+  const pos = i => (m.ps[0][i] || m.ps[1][i] || L.pl[i].pos);
+  const peso = (xi, W) => xi.map(i => { const p = L.pl[i]; return W[pos(i)] * (Math.max(1, nivelEn(L, p, pos(i))) / 60) ** 2 });
+  const arq = s => m.xi[s].find(i => pos(i) === 'ARQ') ?? m.xi[s][0], st = m.st;
   for (let s = 0; s < 2; s++) {
     const xi = m.xi[s], g = Math.min(5, pois(lam[s], r));
     for (let k = 0; k < g; k++) {
@@ -574,14 +591,16 @@ function cambiosET(L, m) {
     const puede = p => p && p.c === c.id && !(p.les > 0) && !lesion.has(p.id) && (!p.h || enCondiciones(L, L.hum[p.h]) || cur.includes(p.id));
     let xi = cur.filter(i => !lesion.has(i));
     if (c.dt && c.ht && c.ht.n === L.ult.n) { xi = c.ht.xi.filter(i => puede(L.pl[i])); if (TACS[c.ht.tac]) c.tac = c.ht.tac }
-    const T = { ARQ: 0, DEF: 0, MED: 0, DEL: 0 }; (c.dt && c.ht && c.ht.n === L.ult.n ? c.ht.xi : cur).forEach(i => T[L.pl[i].pos]++);
+    const ht = c.dt && c.ht && c.ht.n === L.ult.n && FORMS[c.ht.f], T = ht ? { ARQ: 1, DEF: ht[0], MED: ht[1], DEL: ht[2] } : formaDeXi(L, m.ps[s] || {});
+    if (!POS.some(q => T[q])) Object.assign(T, FORM);
     const usados = new Set(xi), orden = (a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id;
     const libre = f => c.pl.map(i => L.pl[i]).filter(p => !usados.has(p.id) && puede(p) && f(p)).sort(orden)[0];
-    POS.forEach(pos => { while (xi.filter(i => L.pl[i].pos === pos).length < T[pos]) { const p = libre(x => x.pos === pos) || libre(x => x.pos !== 'ARQ'); if (!p) break; xi.push(p.id); usados.add(p.id) } });
+    const falta = pos => T[pos] - Object.values(asignar(L, xi, T)).filter(q => q === pos).length;
+    POS.forEach(pos => { while (xi.length < 11 && falta(pos) > 0) { const p = libre(x => x.pos === pos) || libre(x => x.pos !== 'ARQ'); if (!p) break; xi.push(p.id); usados.add(p.id) } });
     while (xi.length < 11) { const p = libre(() => true); if (!p) break; xi.push(p.id); usados.add(p.id) }
     const entran = xi.filter(i => !cur.includes(i)), salen = cur.filter(i => !xi.includes(i));
     entran.forEach((i, k) => m.ev.push([46, 'cam', s, i, salen[k] ?? null]));
-    m.cam[s] = entran.length; m.xi[s] = xi; xi.forEach(i => { if (!m.jug[s].includes(i)) m.jug[s].push(i) });
+    m.cam[s] = entran.length; m.xi[s] = xi; m.ps[s] = asignar(L, xi, T, ht ? c.ht.ps : m.ps[s]); xi.forEach(i => { if (!m.jug[s].includes(i)) m.jug[s].push(i) });
     c.ht = null;
   }
 }
@@ -744,7 +763,7 @@ const API = {
   rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
   TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, CAM_PREM, FORMA_PREM, SIM_PREM, PRECIO_EDIT_USD, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
-  FORMS, MAX_AY, formDe, staff, nivelLibreMax, crearAyudante, crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
+  FORMS, MAX_AY, FUERA, asignar, nivelEn, formDe, staff, nivelLibreMax, crearAyudante, crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Motor = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

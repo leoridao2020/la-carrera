@@ -317,41 +317,66 @@ function vistaVivo(Lg) {
   <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
    ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>`;
 }
-// Al elegir otra formación en el entretiempo: sale el más flojo del puesto que sobra y entra el mejor suplente del puesto que falta.
-function acomodarET() {
-  const Lg = LD(), c = miClubDT(), H = S.ht, m = Lg.ult.partidos.find(x => x.h === c.id || x.a === c.id); if (!m) return;
-  const s = m.h === c.id ? 0 : 1, cur = m.xi[s], lesion = new Set(m.les.map(x => x[0])), F = M.FORMS[H.f], T = { ARQ: 1, DEF: F[0], MED: F[1], DEL: F[2] };
-  const puede = p => !(p.les > 0) && !lesion.has(p.id) && (!p.h || M.enCondiciones(Lg, Lg.hum[p.h]) || cur.includes(p.id));
-  const nv = p => M.nivelEf(Lg, p);
-  M.POS.forEach(pos => { let mios = H.xi.filter(i => Lg.pl[i].pos === pos); while (mios.length > T[pos]) { const peor = mios.slice().sort((a, b) => (cur.includes(a) - cur.includes(b)) || nv(Lg.pl[a]) - nv(Lg.pl[b]))[0]; H.xi = H.xi.filter(i => i !== peor); mios = mios.filter(i => i !== peor) } });
-  M.POS.forEach(pos => { while (H.xi.filter(i => Lg.pl[i].pos === pos).length < T[pos]) { const p = c.pl.map(i => Lg.pl[i]).filter(x => x.pos === pos && !H.xi.includes(x.id) && puede(x)).sort((a, b) => (cur.includes(b.id) - cur.includes(a.id)) || nv(b) - nv(a))[0]; if (!p) break; H.xi.push(p.id) } });
+// ===================== cancha para mover jugadores =====================
+// Tocá un jugador y después otro (o un lugar vacío, o el banco) para cambiarlos; en la compu también se pueden arrastrar.
+// Un jugador en un puesto que no es el suyo se ve en rojo y juega con 5 puntos menos.
+const apellido = n => esc(n.split(' ').slice(-1)[0]);
+function chipJug(Lg, i, yoPid, q, extra) {
+  const p = Lg.pl[i], pos = q || p.pos, fuera = pos !== p.pos;
+  return `<div class="pc ${p.h ? 'h' : ''} ${i === yoPid ? 'yo' : ''} ${fuera ? 'fuera' : ''} ${extra || ''}"${extra && extra.includes('mov') ? ` draggable="true" data-dg="${i}" role="button" tabindex="0"` : ''}><b>${apellido(p.n)}${p.h ? ' 👤' : ''}</b>${fuera ? `${p.pos} de ${pos} · ${p.ov - M.FUERA}` : `${p.pos} · ${p.ov}`}</div>`;
 }
-// Cambios del entretiempo: formación y hasta 5 cambios, que entran en el segundo tiempo.
+function cancha(Lg, xi, yoPid, ps) {
+  const lin = pos => xi.filter(i => ((ps && ps[i]) || Lg.pl[i].pos) === pos);
+  return `<div class="pitch">${['DEL', 'MED', 'DEF', 'ARQ'].map(pos => `<div class="ln">${lin(pos).map(i => chipJug(Lg, i, yoPid, ps && ps[i])).join('') || '<span class="mut">—</span>'}</div>`).join('')}</div>`;
+}
+// st: { xi, ps } (lo que se está armando), T: lugares por línea, banco: ids que pueden entrar, no(p): por qué no puede entrar (o '').
+function editorCancha(Lg, ctx, st, T, banco, no) {
+  const pick = S.pick && S.pick.ctx === ctx ? S.pick.id : null, c = x => x === pick ? 'mov pick' : 'mov';
+  const lineas = ['DEL', 'MED', 'DEF', 'ARQ'].map(q => { const ids = st.xi.filter(i => st.ps[i] === q), vac = Math.max(0, T[q] - ids.length);
+    return `<div class="ln">${ids.map(i => chipJug(Lg, i, -1, q, c(i))).join('')}${`<div class="pc vacio" data-slot="${q}" role="button" tabindex="0">+ ${q}</div>`.repeat(vac)}</div>` }).join('');
+  const bn = banco.filter(i => !st.xi.includes(i)).map(i => { const p = Lg.pl[i], r = no(p); return r ? `<div class="pc no" title="${esc(r)}"><b>${apellido(p.n)}${p.h ? ' 👤' : ''}</b>${p.pos} · ${esc(r)}</div>` : chipJug(Lg, i, -1, null, c(i)) }).join('');
+  const fuera = st.xi.filter(i => st.ps[i] !== Lg.pl[i].pos).length;
+  return `<div data-ctx="${ctx}"><div class="pitch">${lineas}</div>
+   ${pick != null && st.xi.includes(pick) ? `<div class="row" style="margin-top:8px"><span class="mut">Elegiste a <b>${apellido(Lg.pl[pick].n)}</b>: tocá a otro para cambiarlos o</span><button class="sm" data-alb="1">Mandarlo al banco</button></div>` : ''}
+   <div class="lab" style="margin-top:10px">Suplentes</div><div class="banco" data-banco="1">${bn || '<span class="mut">No hay suplentes.</span>'}</div>
+   <p class="mut" style="font-size:14px;margin-top:8px">Tocá un jugador y después otro para cambiarlos (o arrastralos). Tocá un lugar vacío para mandarlo ahí.${fuera ? ` <b class="badc">${fuera} fuera de su puesto: juega${fuera > 1 ? 'n' : ''} con ${M.FUERA} puntos menos.</b>` : ''}</p></div>`;
+}
+// Mueve un jugador: a = id que se mueve; b = { id } | { slot } | { banco }.
+function mover(ctx, a, b) {
+  const E = ctxEditor(ctx); if (!E) return; const { st, T, no } = E, en = i => st.xi.includes(i), Lg = LD();
+  if (b.id != null) {
+    const t = b.id; if (t === a) return;
+    if (en(a) && en(t)) { const q = st.ps[a]; st.ps[a] = st.ps[t]; st.ps[t] = q }
+    else if (!en(a) && en(t)) { const r = no(Lg.pl[a]); if (r) return toast(r, 1); st.xi = st.xi.map(i => i === t ? a : i); st.ps[a] = st.ps[t]; delete st.ps[t] }
+    else if (en(a) && !en(t)) { const r = no(Lg.pl[t]); if (r) return toast(r, 1); st.xi = st.xi.map(i => i === a ? t : i); st.ps[t] = st.ps[a]; delete st.ps[a] }
+  } else if (b.slot) { if (en(a)) st.ps[a] = b.slot; else if (st.xi.length < 11) { const r = no(Lg.pl[a]); if (r) return toast(r, 1); st.xi.push(a); st.ps[a] = b.slot } }
+  else if (b.banco && en(a)) { st.xi = st.xi.filter(i => i !== a); delete st.ps[a] }
+  st.ps = M.asignar(Lg, st.xi, T, st.ps);
+}
+// Qué se está armando en cada pantalla: el equipo del próximo partido (xi) o los cambios del entretiempo (ht).
+function ctxEditor(ctx) {
+  const Lg = LD(), c = miClubDT(); if (!c) return null;
+  if (ctx === 'xi') { if (!S.xiSel) return null; const st = { get xi() { return S.xiSel }, set xi(v) { S.xiSel = v }, get ps() { return S.xiPs }, set ps(v) { S.xiPs = v } };
+    return { st, T: M.formDe(c), no: p => p.les > 0 ? 'lesionado' : (p.h && !M.enCondiciones(Lg, Lg.hum[p.h])) ? 'hoy no entrenó' : '' } }
+  const m = Lg.ult && Lg.ult.partidos.find(x => x.h === c.id || x.a === c.id); if (!m || !S.ht) return null;
+  const s = m.h === c.id ? 0 : 1, cur = m.xi[s], lesion = new Set(m.les.map(x => x[0])), F = M.FORMS[S.ht.f];
+  return { st: S.ht, T: { ARQ: 1, DEF: F[0], MED: F[1], DEL: F[2] }, no: p => p.les > 0 || lesion.has(p.id) ? 'lesionado' : (p.h && !M.enCondiciones(Lg, Lg.hum[p.h]) && !cur.includes(p.id)) ? 'hoy no entrenó' : '' };
+}
+// Cambios del entretiempo: formación y hasta 5 cambios, que entran en el segundo tiempo. Nadie sale solo: los cambios los hace el cuerpo técnico.
 function panelET(Lg, m, s, F) {
   if (F && !F.et && !S.htAbierto) return `<div class="card row" style="margin-bottom:16px;border-color:var(--acc);justify-content:space-between"><span>🔁 En el entretiempo vas a poder cambiar la formación y hacer hasta 5 cambios.</span><button class="sm pri" data-act="abrirET">Preparar cambios ahora</button></div>`;
-  const c = miClubDT(), cur = m.xi[s], lesion = new Set(m.les.map(x => x[0])), ya = c.ht && c.ht.n === Lg.ult.n;
-  const cnt0 = { DEF: 0, MED: 0, DEL: 0 }; cur.forEach(i => { const p = Lg.pl[i].pos; if (p !== 'ARQ') cnt0[p]++ });
-  if (!S.ht || S.ht.n !== Lg.ult.n || S.ht.c !== c.id) S.ht = { n: Lg.ult.n, c: c.id, xi: (ya ? c.ht.xi : cur.filter(i => !lesion.has(i))).slice(), f: ya ? c.ht.f : (M.FORMS[`${cnt0.DEF}-${cnt0.MED}-${cnt0.DEL}`] ? `${cnt0.DEF}-${cnt0.MED}-${cnt0.DEL}` : (c.form || '4-3-3')) };
-  const H = S.ht, F2 = M.FORMS[H.f], T = { ARQ: 1, DEF: F2[0], MED: F2[1], DEL: F2[2] }, sel = new Set(H.xi), cnt = {}; M.POS.forEach(p => cnt[p] = H.xi.filter(i => Lg.pl[i].pos === p).length);
-  const cambios = H.xi.filter(i => !cur.includes(i)).length, bien = H.xi.length === 11 && M.POS.every(p => cnt[p] === T[p]) && cambios <= 5;
-  const puede = p => !(p.les > 0) && !lesion.has(p.id) && (!p.h || M.enCondiciones(Lg, Lg.hum[p.h]) || cur.includes(p.id));
-  const lista = c.pl.map(i => Lg.pl[i]).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos) || (cur.includes(b.id) - cur.includes(a.id)) || b.ov - a.ov);
+  const c = miClubDT(), cur = m.xi[s], ya = c.ht && c.ht.n === Lg.ult.n, ps0 = (m.ps && m.ps[s]) || {};
+  const T0 = { DEF: 0, MED: 0, DEL: 0 }; cur.forEach(i => { const q = ps0[i] || Lg.pl[i].pos; if (q !== 'ARQ') T0[q]++ }); const f0 = `${T0.DEF}-${T0.MED}-${T0.DEL}`;
+  if (!S.ht || S.ht.n !== Lg.ult.n || S.ht.c !== c.id) S.ht = { n: Lg.ult.n, c: c.id, xi: (ya ? c.ht.xi : cur).slice(), ps: { ...(ya ? (c.ht.ps || {}) : ps0) }, f: ya ? c.ht.f : (M.FORMS[f0] ? f0 : (c.form || '4-3-3')) };
+  const H = S.ht, E = ctxEditor('ht'); H.ps = M.asignar(Lg, H.xi, E.T, H.ps);
+  const cambios = H.xi.filter(i => !cur.includes(i)).length, bien = H.xi.length === 11 && cambios <= 5, lesion = m.les.filter(x => cur.includes(x[0]));
   return `<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><h3>🔁 Cambios para el segundo tiempo</h3>
-   <p class="mut">${F && F.et ? `Es el entretiempo: tenés ${dur(F.falta)} para mandarlos.` : 'Los podés mandar hasta que arranque el segundo tiempo.'} Podés cambiar la formación y hacer hasta 5 cambios. ${ya ? '<b class="okc">Ya mandaste cambios (los podés corregir).</b>' : 'Si no mandás nada, siguen los mismos (y si alguien se lesionó, entra el mejor de su puesto).'}</p>
+   <p class="mut">${F && F.et ? `Es el entretiempo: tenés ${dur(F.falta)} para mandarlos.` : 'Los podés mandar hasta que arranque el segundo tiempo.'} Podés cambiar la formación y hacer hasta 5 cambios. ${ya ? '<b class="okc">Ya mandaste cambios (los podés corregir).</b>' : 'Si no mandás nada, siguen los mismos once.'}</p>
+   ${lesion.length ? `<p class="badc">🚑 Se lesionó ${lesion.map(x => esc(Lg.pl[x[0]].n)).join(' y ')}: si no lo cambiás, el juego lo reemplaza por el mejor suplente de su puesto.</p>` : ''}
    <div class="opts" style="margin:8px 0">${Object.keys(M.FORMS).map(f => `<button class="sm ${H.f === f ? 'sel' : ''}" data-htf="${f}">${f}</button>`).join('')}</div>
-   <p><b class="${bien ? 'okc' : 'acc'}">${H.xi.length} de 11</b> <span class="mut">· ${M.POS.map(p => `<span class="${cnt[p] === T[p] ? '' : 'acc'}">${cnt[p]}/${T[p]} ${p}</span>`).join(' · ')} · <span class="${cambios <= 5 ? '' : 'badc'}">${cambios} de 5 cambios</span></span></p>
-   <div class="row" style="margin-bottom:8px"><button class="pri" data-act="mandarET" ${bien ? '' : 'disabled'}>Mandar cambios</button>${F && F.et ? '<button data-act="segundoYa">Empezar el segundo tiempo ya (modo prueba)</button>' : ''}</div>
-   <div class="scroll"><table><tr><th>Jugador</th><th>Puesto</th><th class="n">Nivel</th><th></th></tr>
-   ${lista.map(p => { const ok = puede(p); return `<tr class="${sel.has(p.id) ? 'me' : ''}"><td><label class="ck"><input type="checkbox" data-ht="${p.id}" ${sel.has(p.id) ? 'checked' : ''} ${ok ? '' : 'disabled'}> ${esc(p.n)}${p.h ? ' 👤' : ''}</label></td><td>${p.pos}</td><td class="n">${p.ov}</td><td>${lesion.has(p.id) ? '<span class="chip n">🚑 Se lesionó</span>' : !ok ? estadoJug(Lg, p, { xi: [] }) : cur.includes(p.id) ? '<span class="chip y">En cancha</span>' : '<span class="mut">Suplente</span>'}</td></tr>` }).join('')}</table></div></div>`;
-}
-
-function chipJug(Lg, i, yoPid, sel) {
-  const p = Lg.pl[i];
-  return `<div class="pc ${p.h ? 'h' : ''} ${i === yoPid ? 'yo' : ''}" ${sel ? `data-xi="${i}" role="button" tabindex="0"` : ''}><b>${esc(p.n.split(' ').slice(-1)[0])}${p.h ? ' 👤' : ''}</b>${p.pos} · ${p.ov}</div>`;
-}
-function cancha(Lg, xi, yoPid) {
-  const lin = pos => xi.filter(i => Lg.pl[i].pos === pos);
-  return `<div class="pitch">${['DEL', 'MED', 'DEF', 'ARQ'].map(pos => `<div class="ln">${lin(pos).map(i => chipJug(Lg, i, yoPid)).join('') || '<span class="mut">—</span>'}</div>`).join('')}</div>`;
+   <p><b class="${bien ? 'okc' : 'acc'}">${H.xi.length} de 11</b> <span class="mut">· <span class="${cambios <= 5 ? '' : 'badc'}">${cambios} de 5 cambios</span></span></p>
+   ${editorCancha(Lg, 'ht', H, E.T, c.pl.slice().sort((a, b) => Lg.pl[b].ov - Lg.pl[a].ov), E.no)}
+   <div class="row" style="margin-top:8px"><button class="pri" data-act="mandarET" ${bien ? '' : 'disabled'}>Mandar cambios</button>${F && F.et ? '<button data-act="segundoYa">Empezar el segundo tiempo ya (modo prueba)</button>' : ''}</div></div>`;
 }
 function estadoJug(Lg, x, al) {
   if (x.les > 0) return '<span class="chip n">🚑 Lesionado</span>';
@@ -364,7 +389,7 @@ function vistaClub(Lg) {
   const tb = M.tabla(Lg, c.dv, enVivo(Lg) ? Lg.ult.k : 0), pos = tb.findIndex(x => x.id === c.id) + 1;
   return `<div class="card" style="margin-bottom:16px"><div class="row">${escudo(c, 56)}<div><h2>${esc(c.n)}</h2><div class="mut">${M.DIVS[c.dv]} División · ${pos}.º en la tabla · ${D ? `DT: <b>${esc(D.nombre)}</b> 👤` : 'Sin DT: lo maneja la IA'}</div></div></div>
    <p style="margin-top:12px"><b class="acc">${pers} de 11</b> titulares son personas. <span class="mut">Para jugar hay que entrenar ese día. ${D ? 'El DT elige quién juega.' : 'La IA pone a los mejores de cada puesto que entrenaron.'}</span></p></div>
-  <div class="grid g2"><div class="card"><h3>Equipo titular</h3>${cancha(Lg, al.xi, h.pid)}
+  <div class="grid g2"><div class="card"><h3>Equipo titular</h3>${cancha(Lg, al.xi, h.pid, al.ps)}
    <p class="mut" style="font-size:14px;margin-top:10px">En amarillo y con 👤: personas. Con borde blanco: vos.</p></div>
   <div class="card"><h3>Plantel</h3><div class="scroll"><table><tr><th>Jugador</th><th>Puesto</th><th class="n">Nivel</th><th class="n">Goles</th><th></th></tr>
    ${c.pl.map(i => Lg.pl[i]).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos) || b.ov - a.ov).map(x => `<tr class="${x.id === h.pid ? 'me' : ''}"><td>${esc(x.n)}${x.h ? ' 👤' : ''}</td><td>${x.pos}</td><td class="n">${x.ov}</td><td class="n">${x.g}</td><td>${estadoJug(Lg, x, al)}</td></tr>`).join('')}</table></div></div></div>`;
@@ -485,19 +510,19 @@ function vistaDTClub(Lg) {
 function vistaEquipo(Lg) {
   const c = miClubDT(); if (!c) return '<div class="card"><p class="mut">Primero tiene que haber un club en “Mi club”.</p></div>';
   const al = M.alineacion(Lg, c.id), T = M.formDe(c), form = c.form || '4-3-3';
-  if (!S.xiSel || S.xiClub !== c.id) { S.xiSel = (c.xi ? c.xi.filter(i => c.pl.includes(i)) : al.xi).slice(); S.xiClub = c.id }
-  const sel = new Set(S.xiSel), cnt = {}; M.POS.forEach(p => cnt[p] = S.xiSel.filter(i => Lg.pl[i].pos === p).length);
-  const bien = S.xiSel.length === 11 && M.POS.every(p => cnt[p] === T[p]);
-  const fila = x => { const no = x.les > 0 || (x.h && !M.enCondiciones(Lg, Lg.hum[x.h])); return `<tr class="${sel.has(x.id) ? 'me' : ''}"><td><label class="ck"><input type="checkbox" data-sel="${x.id}" ${sel.has(x.id) ? 'checked' : ''}> ${esc(x.n)}${x.h ? ' 👤' : ''}</label></td><td>${x.pos}</td><td class="n">${x.ov}</td><td class="n">${fm(x.h ? Lg.hum[x.h].sueldo : M.salAI(Lg, x.ov))}</td><td>${no ? estadoJug(Lg, x, al) : al.xi.includes(x.id) ? '<span class="chip y">Juega</span>' : ''}</td></tr>` };
+  if (!S.xiSel || S.xiClub !== c.id) { S.xiSel = (c.xi ? c.xi.filter(i => c.pl.includes(i)) : al.xi).slice(); S.xiPs = { ...(c.xi ? (c.xps || {}) : al.ps) }; S.xiClub = c.id }
+  S.xiPs = M.asignar(Lg, S.xiSel, T, S.xiPs);
+  const sel = new Set(S.xiSel), E = ctxEditor('xi'), bien = S.xiSel.length === 11;
+  const fila = x => { const no = E.no(x), q = S.xiPs[x.id]; return `<tr class="${sel.has(x.id) ? 'me' : ''}"><td><label class="ck"><input type="checkbox" data-sel="${x.id}" ${sel.has(x.id) ? 'checked' : ''}> ${esc(x.n)}${x.h ? ' 👤' : ''}</label></td><td>${x.pos}</td><td class="n">${x.ov}</td><td class="n">${fm(x.h ? Lg.hum[x.h].sueldo : M.salAI(Lg, x.ov))}</td><td>${no ? `<span class="chip n">${no === 'lesionado' ? '🚑 Lesionado' : 'Hoy no entrenó'}</span>` : sel.has(x.id) && q !== x.pos ? `<span class="chip n">Juega de ${q} (−${M.FUERA})</span>` : sel.has(x.id) ? '<span class="chip y">Titular</span>' : ''}</td></tr>` };
   return `<div class="grid g2"><div class="card"><h3>Formación</h3><div class="opts">${Object.keys(M.FORMS).map(f => `<button class="${form === f ? 'sel' : ''}" data-act="formacion" data-f="${f}">${f}</button>`).join('')}</div>
    <p class="mut" style="font-size:14px;margin-top:8px">Más delanteros: más goles a favor. Más defensores: menos goles en contra.</p>
-   <h3 style="margin-top:14px">Así sale tu equipo</h3>${cancha(Lg, al.xi, -1)}
-   <p class="mut" style="font-size:14px;margin-top:10px">${c.xi ? 'Titulares elegidos por el cuerpo técnico.' : `Automático: los mejores de cada puesto que entrenaron, con la formación ${form}.`} Los lesionados no juegan. Las personas que hoy no entrenaron solo juegan si no queda nadie más en su puesto. Si elegiste a alguno que no puede, lo reemplaza el mejor disponible de ese puesto.</p>
+   <h3 style="margin-top:14px">Tu equipo <span class="mut" style="font-size:15px">${S.xiSel.length} de 11</span></h3>
+   ${editorCancha(Lg, 'xi', E.st, T, c.pl.slice().sort((a, b) => Lg.pl[b].ov - Lg.pl[a].ov), () => '')}
+   <div class="row" style="margin-top:8px"><button class="pri" data-act="alinear" ${bien ? '' : 'disabled'}>Guardar equipo</button><button data-act="autoXI">Automático</button></div>
+   <p class="mut" style="font-size:14px;margin-top:10px">${c.xi ? 'Equipo elegido por el cuerpo técnico.' : `Automático: los mejores de cada puesto que entrenaron, con la formación ${form}.`} Los lesionados y las personas que hoy no entrenaron no juegan (si no queda nadie más, entra el mejor disponible).</p>
    <h3 style="margin-top:14px">Táctica</h3><div class="opts">${Object.entries(M.TACS).map(([k, n]) => `<button class="${(c.tac || 'equ') === k ? 'sel' : ''}" data-act="tactica" data-tac="${k}">${n}</button>`).join('')}</div>
    <p class="mut" style="font-size:14px;margin-top:8px">Ofensiva: hacés más goles pero te hacen más. Defensiva: al revés.</p></div>
-  <div class="card"><h3>Elegí los 11 titulares</h3>
-   <p><b class="${bien ? 'okc' : 'acc'}">${S.xiSel.length} de 11</b> <span class="mut">· ${M.POS.map(p => `<span class="${cnt[p] === T[p] ? '' : 'acc'}">${cnt[p]}/${T[p]} ${p}</span>`).join(' · ')}</span></p>
-   <div class="row" style="margin-bottom:8px"><button class="pri" data-act="alinear" ${bien ? '' : 'disabled'}>Guardar equipo</button><button data-act="autoXI">Automático</button></div>
+  <div class="card"><h3>Plantel</h3>
    <div class="scroll"><table><tr><th>Jugador</th><th>Puesto</th><th class="n">Nivel</th><th class="n">Sueldo</th><th></th></tr>
    ${c.pl.map(i => Lg.pl[i]).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos) || b.ov - a.ov).map(fila).join('')}</table></div>
    <p class="mut" style="font-size:14px;margin-top:8px">Ojo: si dejás en el banco a una persona que entrena, ${M.BANCO_MAX} fechas seguidas, se puede ir gratis.</p></div></div>`;
@@ -605,10 +630,29 @@ function crear() {
 function leerEdit() { const e = S.edit; if (!e) return; const n = $('#edn'), sh = $('#edsh'), c1 = $('#edc1'), c2 = $('#edc2'); if (n) e.n = n.value; if (sh) e.sh = sh.value.toUpperCase(); if (c1) e.c1 = c1.value; if (c2) e.c2 = c2.value }
 function pick4(r, evitar) { const p = ['DEF', 'DEF', 'MED', 'MED', 'DEL', 'ARQ', 'DEL', 'DEF'].filter(x => x !== evitar); return p[Math.floor(r() * p.length)] }
 
+function tocarCancha(ev) {
+  const box = ev.target.closest('[data-ctx]'); if (!box) return false; const ctx = box.dataset.ctx;
+  const ch = ev.target.closest('[data-dg]'), slot = ev.target.closest('[data-slot]'), banco = ev.target.closest('[data-banco]');
+  const P = S.pick && S.pick.ctx === ctx ? S.pick.id : null;
+  if (ev.target.closest('[data-alb]') && P != null) { S.pick = null; mover(ctx, P, { banco: 1 }); render(); return true }
+  if (ch) { const id = +ch.dataset.dg; if (P == null) S.pick = { ctx, id }; else { S.pick = null; if (P !== id) mover(ctx, P, { id }) } render(); return true }
+  if (slot && P != null) { S.pick = null; mover(ctx, P, { slot: slot.dataset.slot }); render(); return true }
+  if (banco && P != null) { S.pick = null; mover(ctx, P, { banco: 1 }); render(); return true }
+  return false;
+}
+document.addEventListener('dragstart', ev => { const ch = ev.target.closest && ev.target.closest('[data-dg]'); if (!ch) return; S.arrastra = { ctx: ch.closest('[data-ctx]').dataset.ctx, id: +ch.dataset.dg }; try { ev.dataTransfer.setData('text/plain', ch.dataset.dg); ev.dataTransfer.effectAllowed = 'move' } catch { } });
+document.addEventListener('dragend', () => { S.arrastra = null });
+document.addEventListener('dragover', ev => { if (S.arrastra && ev.target.closest && ev.target.closest('[data-dg],[data-slot],[data-banco]')) ev.preventDefault() });
+document.addEventListener('drop', ev => {
+  const A = S.arrastra; S.arrastra = null; if (!A) return; ev.preventDefault();
+  const ch = ev.target.closest('[data-dg]'), slot = ev.target.closest('[data-slot]'), banco = ev.target.closest('[data-banco]');
+  if (ch) mover(A.ctx, A.id, { id: +ch.dataset.dg }); else if (slot) mover(A.ctx, A.id, { slot: slot.dataset.slot }); else if (banco) mover(A.ctx, A.id, { banco: 1 });
+  S.pick = null; render();
+});
 document.addEventListener('click', ev => {
+  if (tocarCancha(ev)) return;
   const m = ev.target.closest('[data-modal]');
   if (m) { const f = S.modal && S.modal.si; S.modal = null; drawModal(); if (m.dataset.modal === 'si' && f) f(); return }
-  const x = ev.target.closest('[data-xi]'); if (x && !ev.target.closest('button')) return;
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.rol) { G.rol = b.dataset.rol; S.view = b.dataset.go || null; S.ligaCo = null; S.ligaDv = null; guardar(); render(); return }
   if (b.dataset.go) { S.view = b.dataset.go; S.ligaCo = null; S.ligaDv = null; S.xiSel = null; S.edit = null; render(); window.scrollTo(0, 0); return }
@@ -619,7 +663,7 @@ document.addEventListener('click', ev => {
   if (b.dataset.dv) { S.ligaDv = +b.dataset.dv; render(); return }
   if (b.dataset.cdv) { leerEdit(); S.clubDv = +b.dataset.cdv; render(); return }
   if (b.dataset.merc) { S.merc = b.dataset.merc; render(); return }
-  if (b.dataset.htf) { S.ht.f = b.dataset.htf; acomodarET(); render(); return }
+  if (b.dataset.htf) { S.ht.f = b.dataset.htf; render(); return }
   if (b.dataset.mpos != null && !b.dataset.act) { S.mpos = b.dataset.mpos; render(); return }
   if (b.dataset.ed) { leerEdit(); const k = b.dataset.ed, v = +b.dataset.v; if (k === 'cam') S.edit.cam = v; else S.edit.esc[k] = v; render(); return }
   const a = b.dataset.act; if (!a) return;
@@ -645,7 +689,7 @@ document.addEventListener('click', ev => {
   }
   if (a === 'descartarClub') { S.edit = null; render(); return }
   if (a === 'tactica') return hacerDT({ t: 'tactica', tac: b.dataset.tac });
-  if (a === 'alinear') return hacerDT({ t: 'alinear', xi: S.xiSel, tac: miClubDT().tac });
+  if (a === 'alinear') return hacerDT({ t: 'alinear', xi: S.xiSel, ps: S.xiPs, tac: miClubDT().tac });
   if (a === 'autoXI') { S.xiSel = null; return hacerDT({ t: 'auto' }) }
   if (a === 'ofertar') { const u = b.dataset.uid, s = +document.querySelector(`[data-of-s="${u}"]`).value, an = +document.querySelector(`[data-of-a="${u}"]`).value; return hacerDT({ t: 'ofertar', uid: u, s, anios: an }) }
   if (a === 'ficharIA') return hacerDT({ t: 'ficharIA', pid: +b.dataset.pid });
@@ -653,7 +697,7 @@ document.addEventListener('click', ev => {
   if (a === 'quitarVenta') return hacerDT({ t: 'quitarVenta', pid: +b.dataset.pid });
   if (a === 'aceptarVenta') { const pid = +b.dataset.pid, i = +b.dataset.i; preguntar('¿Vender a este jugador con esta oferta?', () => hacerDT({ t: 'aceptarVenta', pid, i })); return }
   if (a === 'formacion') { S.xiSel = null; return hacerDT({ t: 'formacion', f: b.dataset.f }) }
-  if (a === 'mandarET') return hacerDT({ t: 'entretiempo', xi: S.ht.xi, f: S.ht.f });
+  if (a === 'mandarET') return hacerDT({ t: 'entretiempo', xi: S.ht.xi, f: S.ht.f, ps: S.ht.ps });
   if (a === 'abrirET') { S.htAbierto = 1; render(); return }
   if (a === 'segundoYa') { const now = Date.now(); Object.values(G.ligas).forEach(Lg => { if (Lg.medio) Lg.ult.t2 = now }); ponerAlDia(); guardar(); render(); return }
   if (a === 'invitar') return hacerDT({ t: 'invitar' });
@@ -675,8 +719,7 @@ document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'lpais') { S.ligaCo = t.value; S.ligaDv = 0; render() }
   if (t.id === 'cpais') S.crear.pais = t.value;
-  if (t.dataset.ht) { const id = +t.dataset.ht; if (t.checked) { if (!S.ht.xi.includes(id)) S.ht.xi.push(id) } else S.ht.xi = S.ht.xi.filter(i => i !== id); render(); return }
-  if (t.dataset.sel) { const id = +t.dataset.sel; if (t.checked) { if (!S.xiSel.includes(id)) S.xiSel.push(id) } else S.xiSel = S.xiSel.filter(i => i !== id); render() }
+  if (t.dataset.sel) { const id = +t.dataset.sel; if (t.checked) { if (!S.xiSel.includes(id)) S.xiSel.push(id) } else { S.xiSel = S.xiSel.filter(i => i !== id); delete S.xiPs[id] } render() }
   if (t.id === 'edc1' || t.id === 'edc2') { leerEdit(); render() }
 });
 document.addEventListener('input', ev => { const t = ev.target; if (t.id === 'cdor') S.crear.dorsal = Math.max(1, Math.min(99, +t.value || 1)); if (t.id === 'cnom') S.crear.nombre = t.value; if (t.id === 'edn' || t.id === 'edsh') leerEdit() });
@@ -685,7 +728,7 @@ document.addEventListener('input', ev => { const t = ev.target; if (t.id === 'cd
 setInterval(() => {
   if (!tieneRol() || S.crear) return;
   const n = ponerAlDia(); if (n) { S.xiSel = null; render(); return }
-  const Lg = L(), live = enVivo(Lg), escribiendo = document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName);
+  const Lg = L(), live = enVivo(Lg), escribiendo = S.arrastra || (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName));
   if (!escribiendo && S.view === 'vivo' && (live || S.wasLive)) render();
   else if (!escribiendo && !!live !== !!S.wasLive) render();
   else document.querySelectorAll('[data-cd]').forEach(el => el.textContent = dur(horaFecha(Lg.total + 1) - Date.now()));
