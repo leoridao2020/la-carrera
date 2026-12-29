@@ -35,7 +35,7 @@ const DIV_INICIO = [2, 3]; // los jugadores nuevos entran en Tercera o Cuarta
 const PRECIO_USD = [0, 20, 10, 10]; // comprar un club (plata real): Primera no se vende, Segunda US$ 20, Tercera y Cuarta US$ 10
 const DIV_COMPRA = [1, 2, 3];
 const NCLUB = 20, NFECHAS = (NCLUB - 1) * 2, MITAD = NCLUB - 1;
-const SUBEN = 2;
+const SUBEN = 4;
 
 // Nombres de clubes: todos inventados (lugares que no existen + palabras genéricas).
 const PRE = {
@@ -192,6 +192,7 @@ function accion(L, uid, a) {
   const p = L.pl[h.pid], nx = proxima(L), t = a && a.t;
   const hecho = h.hoy && h.hoy.n === nx;
   if (t === 'entrenar') {
+    if (L.medio) return { err: 'Se está jugando la fecha: podés entrenar cuando termine el partido.' };
     if (hecho) return { err: 'Ya hiciste tu actividad de hoy. Mañana podés de nuevo.' };
     if (p.les > 0) return { err: 'Estás lesionado: hoy solo podés descansar o ir al kinesiólogo.' };
     if (h.atr[a.atr] == null) return { err: 'Ese atributo no es de tu posición.' };
@@ -201,6 +202,7 @@ function accion(L, uid, a) {
     return { ok: 1, msg: `Entrenaste ${nom.toLowerCase()}: +${g.toFixed(2).replace('.', ',')}.` };
   }
   if (t === 'descansar') {
+    if (L.medio) return { err: 'Se está jugando la fecha: esperá a que termine el partido.' };
     if (hecho) return { err: 'Ya hiciste tu actividad de hoy. Mañana podés de nuevo.' };
     const antes = h.en; h.en = Math.min(100, h.en + recupera(h)); h.ult = nx; h.hoy = { n: nx, t: 'd', g: h.en - antes };
     return { ok: 1, msg: `Descansaste: +${h.en - antes} de energía.` };
@@ -276,8 +278,10 @@ const OBRAS = {
 };
 const FACT_OBRA = [4, 2, 1, .5]; // las obras cuestan más en las divisiones de arriba
 const precioObra = (c, k) => Math.round(OBRAS[k].p[(c.ob && c.ob[k]) || 0] * FACT_OBRA[c.dv] / 1000) * 1000;
-const CAMISETAS = ['Lisa', 'Rayas verticales', 'Banda diagonal', 'Mitad y mitad', 'Franja horizontal'];
-const ESC_FORMAS = ['Escudo', 'Círculo', 'Rombo'], ESC_DIS = ['Liso', 'Franja vertical', 'Banda', 'Mitad'], ESC_SIM = ['Ninguno', 'Estrella', 'Pelota', 'Sol', 'Rayo', 'Corona'];
+// Diseños: los primeros son comunes; desde el índice *_PREM en adelante son premium (vienen con la edición paga de US$ 5).
+const CAMISETAS = ['Lisa', 'Rayas verticales', 'Banda diagonal', 'Mitad y mitad', 'Franja horizontal', 'Degradé', 'Cuadros', 'V cruzada', 'Bastones finos'];
+const CAM_PREM = 5, FORMA_PREM = 3, SIM_PREM = 6, PRECIO_EDIT_USD = 5;
+const ESC_FORMAS = ['Escudo', 'Círculo', 'Rombo', 'Hexágono', 'Antiguo'], ESC_DIS = ['Liso', 'Franja vertical', 'Banda', 'Mitad'], ESC_SIM = ['Ninguno', 'Estrella', 'Pelota', 'Sol', 'Rayo', 'Corona', 'Trofeo', 'Llama', 'Ancla', 'Castillo', 'Tres estrellas'];
 // Nombres de clubes reales (y malas palabras) que no se pueden usar al renombrar un club.
 const PROHIBIDOS = ['river', 'river plate', 'boca', 'boca juniors', 'racing', 'racing club', 'independiente', 'san lorenzo', 'huracan', 'velez', 'velez sarsfield', 'estudiantes', 'gimnasia', 'newells', 'newell s', 'rosario central', 'talleres', 'belgrano', 'lanus', 'banfield', 'colon', 'union santa fe', 'argentinos juniors', 'tigre', 'platense', 'godoy cruz',
   'penarol', 'nacional', 'defensor sporting', 'danubio', 'wanderers', 'colo colo', 'universidad de chile', 'u de chile', 'universidad catolica', 'cobreloa', 'olimpia', 'cerro porteno', 'libertad', 'guarani',
@@ -362,7 +366,7 @@ function accionDT(L, uid, a) {
     if (nc.dt) return { err: 'Ese club ya tiene dueño.' };
     if (c) soltarClub(L, D, c, `Dejó ${c.n}.`);
     D.pagos.push(String(a.pago));
-    nc.dt = uid; nc.caja = CAJA_INI[nc.dv]; nc.xi = null; nc.tac = 'equ'; nc.rojo = 0; nc.ob = { cen: 0, med: 0, est: 0 }; nc.cn = null;
+    nc.dt = uid; nc.caja = CAJA_INI[nc.dv]; nc.xi = null; nc.tac = 'equ'; nc.rojo = 0; nc.ob = { cen: 0, med: 0, est: 0 }; nc.edLibre = 1; // una edición gratis al comprarlo
     D.club = nc.id; D.hist.push({ n: L.total, temp: L.temp, t: `Compró ${nc.n} (${DIVS[nc.dv]}, US$ ${PRECIO_USD[nc.dv]}).` });
     noticia(L, `${D.nombre} compró ${nc.n} y es el nuevo DT.`, uid);
     return { ok: 1, msg: `¡Compraste ${nc.n}! Ahora podés cambiarle el nombre, el escudo y la camiseta.` };
@@ -376,6 +380,21 @@ function accionDT(L, uid, a) {
     return { ok: 1, msg: 'Listo: mandale el link a quien quieras como ayudante. Sirve para una sola persona y vence en 7 días.', code };
   }
   if (t === 'quitarAyudante') { if (!(c.ay || []).includes(a.uid)) return { err: 'Esa persona no es tu ayudante.' }; c.ay = c.ay.filter(u => u !== a.uid); const A = L.dts[a.uid]; if (A) { A.club = null; A.hist.push({ n: L.total, temp: L.temp, t: `Dejó de ser ayudante de ${c.n}.` }); noticia(L, `El DT de ${c.n} te sacó del cuerpo técnico.`, a.uid) } return { ok: 1, msg: 'Sacaste al ayudante.' } }
+  if (t === 'entretiempo') {
+    if (!L.medio) return { err: 'Ahora no hay ningún partido en el entretiempo.' };
+    const m = L.ult.partidos.find(x => x.h === c.id || x.a === c.id); if (!m) return { err: 'Tu equipo no juega en esta fecha.' };
+    const s = m.h === c.id ? 0 : 1, cur = m.xi[s], lesion = new Set(m.les.map(x => x[0])), f = FORMS[a.f] ? a.f : (c.form || '4-3-3'), F = FORMS[f];
+    const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i));
+    const malo = xi.find(i => { const p = L.pl[i]; return p.les > 0 || lesion.has(i) || (p.h && !enCondiciones(L, L.hum[p.h]) && !cur.includes(i)) });
+    if (malo != null) return { err: `${L.pl[malo].n} no puede entrar (lesionado o no entrenó hoy).` };
+    if (xi.length !== 11) return { err: 'Elegí 11 jugadores para el segundo tiempo.' };
+    const T = { ARQ: 1, DEF: F[0], MED: F[1], DEL: F[2] }, mal = POS.find(pos => xi.filter(i => L.pl[i].pos === pos).length !== T[pos]);
+    if (mal) return { err: `Con la formación ${f} van ${T.ARQ} arquero, ${T.DEF} defensores, ${T.MED} mediocampistas y ${T.DEL} delanteros.` };
+    const cambios = xi.filter(i => !cur.includes(i)).length;
+    if (cambios > 5) return { err: 'Podés hacer hasta 5 cambios.' };
+    c.ht = { n: L.ult.n, xi, f, tac: TACS[a.tac] ? a.tac : c.tac };
+    return { ok: 1, msg: cambios ? `Listo: ${cambios} cambio${cambios > 1 ? 's' : ''} y formación ${f} para el segundo tiempo.` : `Listo: formación ${f} para el segundo tiempo.` };
+  }
   if (t === 'formacion') { if (!FORMS[a.f]) return { err: 'Esa formación no existe.' }; c.form = a.f; c.xi = null; return { ok: 1, msg: `Formación ${a.f}. Elegí los titulares (o dejá que el juego los arme).` } }
   if (t === 'alinear') {
     const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i)), T = formDe(c);
@@ -446,15 +465,21 @@ function accionDT(L, uid, a) {
     return { ok: 1, msg: `Le mandaste la oferta a ${h.nombre}. Tiene 3 días para contestar.` };
   }
   if (t === 'editar') {
+    // Al comprar el club hay una edición gratis (con los diseños comunes). Después, cada edición cuesta US$ 5 e incluye los premium.
     const nn = a.n != null ? String(a.n).trim().replace(/\s+/g, ' ') : c.n;
-    if (nn !== c.n) { if (c.cn === L.temp) return { err: 'El nombre se puede cambiar una sola vez por temporada.' }; const e = nombreValido(L, nn, c.id); if (e) return { err: e } }
+    if (nn !== c.n) { const e = nombreValido(L, nn, c.id); if (e) return { err: e } }
     let sh = c.sh; if (a.sh != null) { sh = norm(a.sh).replace(/ /g, '').toUpperCase().slice(0, 3); if (sh.length < 2) return { err: 'La sigla tiene que tener 2 o 3 letras.' }; if (L.clubs.some(x => x.id !== c.id && x.sh === sh)) return { err: 'Esa sigla ya la usa otro club.' } }
     const col = v => /^#[0-9a-f]{6}$/i.test(String(v)) ? String(v).toLowerCase() : null;
-    if (nn !== c.n) { noticia(L, `${c.n} ahora se llama ${nn}.`); c.n = nn; c.cn = L.temp }
-    c.sh = sh; c.c1 = col(a.c1) || c.c1; c.c2 = col(a.c2) || c.c2;
-    if (a.cam != null) c.cam = cl(Math.floor(+a.cam || 0), 0, CAMISETAS.length - 1);
-    if (a.esc) c.esc = { f: cl(Math.floor(+a.esc.f || 0), 0, ESC_FORMAS.length - 1), d: cl(Math.floor(+a.esc.d || 0), 0, ESC_DIS.length - 1), s: cl(Math.floor(+a.esc.s || 0), 0, ESC_SIM.length - 1) };
-    return { ok: 1, msg: 'Guardaste los cambios del club.' };
+    const cam = a.cam != null ? cl(Math.floor(+a.cam || 0), 0, CAMISETAS.length - 1) : (c.cam || 0);
+    const esc = a.esc ? { f: cl(Math.floor(+a.esc.f || 0), 0, ESC_FORMAS.length - 1), d: cl(Math.floor(+a.esc.d || 0), 0, ESC_DIS.length - 1), s: cl(Math.floor(+a.esc.s || 0), 0, ESC_SIM.length - 1) } : (c.esc || { f: 0, d: 0, s: 0 });
+    const premium = cam >= CAM_PREM || esc.f >= FORMA_PREM || esc.s >= SIM_PREM;
+    if (a.pago) { if (D.pagos.includes(String(a.pago))) return { err: 'Ese pago ya se usó.' } }
+    else if (!c.edLibre) return { err: `Ya usaste la edición gratis. Cada cambio nuevo cuesta US$ ${PRECIO_EDIT_USD} (y trae los escudos y camisetas premium).` };
+    else if (premium) return { err: `Los escudos y camisetas premium vienen con la edición de US$ ${PRECIO_EDIT_USD}.` };
+    if (nn !== c.n) { noticia(L, `${c.n} ahora se llama ${nn}.`); c.n = nn }
+    c.sh = sh; c.c1 = col(a.c1) || c.c1; c.c2 = col(a.c2) || c.c2; c.cam = cam; c.esc = esc;
+    if (a.pago) D.pagos.push(String(a.pago)); else c.edLibre = 0;
+    return { ok: 1, msg: a.pago ? 'Guardaste los cambios del club (edición paga).' : 'Guardaste los cambios del club. La próxima edición cuesta US$ ' + PRECIO_EDIT_USD + '.' };
   }
   return { err: 'Acción desconocida.' };
 }
@@ -505,45 +530,66 @@ function lineas(L, xi) {
 
 // ===================== partido =====================
 const PESO_GOL = { ARQ: .02, DEF: .8, MED: 2.4, DEL: 5 }, PESO_AS = { ARQ: .1, DEF: 1, MED: 4, DEL: 2.5 };
-function simular(L, h, a, r) {
-  const A = [alineacion(L, h), alineacion(L, a)], R = A.map(x => lineas(L, x.xi));
+// El partido se juega en dos tiempos. Entre uno y otro, el cuerpo técnico puede cambiar formación y jugadores.
+function iniciar(L, h, a) {
+  const A = [alineacion(L, h), alineacion(L, a)];
+  return { h, a, g: [0, 0], ev: [], xi: [A[0].xi.slice(), A[1].xi.slice()], tit: [A[0].xi.slice(), A[1].xi.slice()], jug: [A[0].xi.slice(), A[1].xi.slice()], st: { g: {}, as: {}, ata: {}, rem: {} }, les: [], cam: [0, 0] };
+}
+function mitad(L, m, half, r) {
+  const R = m.xi.map(xi => lineas(L, xi)), c0 = (half - 1) * 45 + 1, min = () => c0 + Math.floor(r() * 45);
   // Más delanteros: más ataque; más defensores: más defensa (comparado con el 4-3-3).
   const att = s => .55 * R[s].del + .45 * R[s].med + (R[s].n.DEL - 3) * 1.2 + (R[s].n.MED - 3) * .5, dfn = s => .5 * R[s].def + .25 * R[s].arq + .25 * R[s].med + (R[s].n.DEF - 4) * 1.2 + (R[s].n.MED - 3) * .5;
   const lam = [cl(1.22 * Math.exp((att(0) - dfn(1)) / 13) * 1.1, .15, 4.5), cl(1.22 * Math.exp((att(1) - dfn(0)) / 13) * .92, .15, 4.5)];
-  const tc = [L.clubs[h].dt ? TM[L.clubs[h].tac || 'equ'] : TM.equ, L.clubs[a].dt ? TM[L.clubs[a].tac || 'equ'] : TM.equ];
-  lam[0] = cl(lam[0] * tc[0][0] * tc[1][1], .15, 4.5); lam[1] = cl(lam[1] * tc[1][0] * tc[0][1], .15, 4.5);
-  const g = [Math.min(9, pois(lam[0], r)), Math.min(9, pois(lam[1], r))], ev = [];
+  const tc = [L.clubs[m.h].dt ? TM[L.clubs[m.h].tac || 'equ'] : TM.equ, L.clubs[m.a].dt ? TM[L.clubs[m.a].tac || 'equ'] : TM.equ];
+  lam[0] = cl(lam[0] * tc[0][0] * tc[1][1], .15, 4.5) / 2; lam[1] = cl(lam[1] * tc[1][0] * tc[0][1], .15, 4.5) / 2;
   const peso = (xi, W) => xi.map(i => { const p = L.pl[i]; return W[p.pos] * (nivelEf(L, p) / 60) ** 2 });
-  const arq = s => A[s].xi.find(i => L.pl[i].pos === 'ARQ') ?? A[s].xi[0];
-  const st = { g: {}, as: {}, ata: {}, rem: {} };
+  const arq = s => m.xi[s].find(i => L.pl[i].pos === 'ARQ') ?? m.xi[s][0], st = m.st;
   for (let s = 0; s < 2; s++) {
-    const xi = A[s].xi;
-    for (let k = 0; k < g[s]; k++) {
+    const xi = m.xi[s], g = Math.min(5, pois(lam[s], r));
+    for (let k = 0; k < g; k++) {
       const sc = wpick(xi, peso(xi, PESO_GOL), r); let as = null;
       if (r() < .7) { const o = xi.filter(i => i !== sc); as = wpick(o, peso(o, PESO_AS), r) }
-      ev.push([1 + Math.floor(r() * 90), 'gol', s, sc, as]); st.g[sc] = (st.g[sc] || 0) + 1; if (as != null) st.as[as] = (st.as[as] || 0) + 1;
+      m.ev.push([min(), 'gol', s, sc, as]); m.g[s]++; st.g[sc] = (st.g[sc] || 0) + 1; if (as != null) st.as[as] = (st.as[as] || 0) + 1;
     }
-    const miss = pois(lam[s] * 2.2 + 1.5, r);
+    const miss = pois((lam[s] * 2 * 2.2 + 1.5) / 2, r);
     for (let k = 0; k < miss; k++) {
       const sh = wpick(xi, peso(xi, PESO_GOL), r), x = r(); st.rem[sh] = (st.rem[sh] || 0) + 1;
-      if (x < .45) { const ar = arq(1 - s); ev.push([1 + Math.floor(r() * 90), 'ata', s, sh, ar]); st.ata[ar] = (st.ata[ar] || 0) + 1 }
-      else ev.push([1 + Math.floor(r() * 90), x < .55 ? 'pal' : 'afu', s, sh]);
+      if (x < .45) { const ar = arq(1 - s); m.ev.push([min(), 'ata', s, sh, ar]); st.ata[ar] = (st.ata[ar] || 0) + 1 }
+      else m.ev.push([min(), x < .55 ? 'pal' : 'afu', s, sh]);
     }
-    const am = pois(1.7, r); for (let k = 0; k < am; k++) ev.push([1 + Math.floor(r() * 90), 'ama', s, pick(xi, r)]);
+    const am = pois(.85, r); for (let k = 0; k < am; k++) m.ev.push([min(), 'ama', s, pick(xi, r)]);
+    // Lesiones (más probables si una persona juega sin energía; el nutricionista y el cuerpo médico las bajan).
+    for (const i of xi) {
+      const p = L.pl[i], cc = L.clubs[s ? m.a : m.h]; let pr = .006; if (cc.dt && cc.ob && cc.ob.med) pr *= 1 - .2 * cc.ob.med;
+      if (p.h) { const hh = L.hum[p.h]; if (hh.en < 30) pr += .03; if (hh.it.nut) pr *= hh.it.nut === 'n2' ? .4 : .6 }
+      if (r() < pr && !m.les.some(x => x[0] === i)) { m.ev.push([c0 + 5 + Math.floor(r() * 38), 'les', s, i]); m.les.push([i, 2 + Math.floor(r() * 3)]) }
+    }
   }
-  // Lesiones (más probables si una persona juega sin energía; el nutricionista las baja).
-  const les = [];
-  for (let s = 0; s < 2; s++) for (const i of A[s].xi) {
-    const p = L.pl[i]; let pr = .012; const ob = L.clubs[s ? a : h].ob; if (L.clubs[s ? a : h].dt && ob && ob.med) pr *= 1 - .2 * ob.med;
-    if (p.h) { const hh = L.hum[p.h]; if (hh.en < 30) pr += .06; if (hh.it.nut) pr *= hh.it.nut === 'n2' ? .4 : .6 }
-    if (r() < pr) { const m = 10 + Math.floor(r() * 80); ev.push([m, 'les', s, i]); les.push([i, 2 + Math.floor(r() * 3)]) }
-  }
-  ev.sort((x, y) => x[0] - y[0] || (x[1] === 'gol' ? -1 : 1));
-  // Calificaciones de 1 a 10.
-  const rat = {}; let fig = null;
+  m.ev.sort((x, y) => x[0] - y[0] || (x[1] === 'gol' ? -1 : 1));
+}
+// Cambios del entretiempo: los que pidió el cuerpo técnico (hasta 5) y, si no, se reemplaza a los lesionados.
+function cambiosET(L, m) {
   for (let s = 0; s < 2; s++) {
-    const res = Math.sign(g[s] - g[1 - s]), avg = A[s].xi.reduce((t, i) => t + nivelEf(L, L.pl[i]), 0) / A[s].xi.length;
-    for (const i of A[s].xi) {
+    const c = L.clubs[s ? m.a : m.h], cur = m.xi[s], lesion = new Set(m.les.map(x => x[0]));
+    const puede = p => p && p.c === c.id && !(p.les > 0) && !lesion.has(p.id) && (!p.h || enCondiciones(L, L.hum[p.h]) || cur.includes(p.id));
+    let xi = cur.filter(i => !lesion.has(i));
+    if (c.dt && c.ht && c.ht.n === L.ult.n) { xi = c.ht.xi.filter(i => puede(L.pl[i])); if (TACS[c.ht.tac]) c.tac = c.ht.tac }
+    const T = { ARQ: 0, DEF: 0, MED: 0, DEL: 0 }; (c.dt && c.ht && c.ht.n === L.ult.n ? c.ht.xi : cur).forEach(i => T[L.pl[i].pos]++);
+    const usados = new Set(xi), orden = (a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id;
+    const libre = f => c.pl.map(i => L.pl[i]).filter(p => !usados.has(p.id) && puede(p) && f(p)).sort(orden)[0];
+    POS.forEach(pos => { while (xi.filter(i => L.pl[i].pos === pos).length < T[pos]) { const p = libre(x => x.pos === pos) || libre(x => x.pos !== 'ARQ'); if (!p) break; xi.push(p.id); usados.add(p.id) } });
+    while (xi.length < 11) { const p = libre(() => true); if (!p) break; xi.push(p.id); usados.add(p.id) }
+    const entran = xi.filter(i => !cur.includes(i)), salen = cur.filter(i => !xi.includes(i));
+    entran.forEach((i, k) => m.ev.push([46, 'cam', s, i, salen[k] ?? null]));
+    m.cam[s] = entran.length; m.xi[s] = xi; xi.forEach(i => { if (!m.jug[s].includes(i)) m.jug[s].push(i) });
+    c.ht = null;
+  }
+}
+function calificar(L, m, r) {
+  const rat = {}; let fig = null, st = m.st, g = m.g;
+  for (let s = 0; s < 2; s++) {
+    const res = Math.sign(g[s] - g[1 - s]), avg = m.tit[s].reduce((t, i) => t + nivelEf(L, L.pl[i]), 0) / m.tit[s].length;
+    for (const i of m.jug[s]) {
       const p = L.pl[i]; let v = 6 + res * .35 + (st.g[i] || 0) * 1.1 + (st.as[i] || 0) * .6 + (nivelEf(L, p) - avg) / 18 + (r() - .5) * 1.1;
       if (p.pos === 'ARQ') v += (st.ata[i] || 0) * .3 - Math.max(0, g[1 - s] - 1) * .4;
       if (p.pos === 'DEF') v -= Math.max(0, g[1 - s] - 1) * .25;
@@ -552,8 +598,10 @@ function simular(L, h, a, r) {
       if (fig == null || rat[i] > rat[fig]) fig = i;
     }
   }
-  return { h, a, gh: g[0], ga: g[1], ev, xi: [A[0].xi, A[1].xi], rat, fig, les, st };
+  m.rat = rat; m.fig = fig; m.gh = g[0]; m.ga = g[1];
 }
+// Para pruebas y para ponerse al día: un partido entero sin cambios del entretiempo.
+function simular(L, h, a, r) { const m = iniciar(L, h, a); mitad(L, m, 1, r); cambiosET(L, m); mitad(L, m, 2, r); calificar(L, m, r); return m }
 
 // Calendario todos contra todos (ida y vuelta).
 function fixture(n) {
@@ -575,19 +623,32 @@ function tabla(L, d, sin) {
 }
 
 // ===================== jugar una fecha =====================
-// t: hora de inicio (ms) que se guarda para el partido en vivo; vel: milisegundos por minuto de juego.
-function jugarFecha(L, t, vel) {
-  const k = L.f + 1, n = proxima(L), r = rng(L.seed, 'f', L.temp, k);
+// Primer tiempo. t: hora de inicio (ms); vel: milisegundos por minuto de juego; t2: hora del segundo tiempo.
+// Entre t y t2 está el entretiempo: el cuerpo técnico puede mandar cambios (acción 'entretiempo').
+function jugarFecha(L, t, vel, t2) {
+  if (L.medio) segundoTiempo(L);
+  const k = L.f + 1, n = proxima(L);
   L.pl.forEach(p => { if (p.les > 0) p.les-- });
   const partidos = [];
   for (let d = 0; d < DIVS.length; d++) partidosDe(L, d, k).forEach(([h, a], i) => {
-    const m = simular(L, h, a, rng(L.seed, 'm', L.temp, k, d, i)); m.d = d; partidos.push(m);
-    L.res[d].push([k, h, a, m.gh, m.ga]);
+    const m = iniciar(L, h, a); m.d = d; m.i = i; mitad(L, m, 1, rng(L.seed, 'm', L.temp, k, d, i, 1)); partidos.push(m);
+  });
+  L.medio = 1;
+  L.ult = { n, temp: L.temp, k, t: t || 0, vel: vel || 6000, t2: t2 || (t || 0) + 10 * 60000, ht: 1, partidos };
+  return L.ult;
+}
+// Segundo tiempo y cierre de la fecha: tabla, sueldos, premios, lesiones, economía de los clubes.
+function segundoTiempo(L) {
+  if (!L.medio) return null;
+  const u = L.ult, k = u.k, n = u.n, partidos = u.partidos;
+  partidos.forEach(m => { cambiosET(L, m); const r = rng(L.seed, 'm', L.temp, k, m.d, m.i, 2); mitad(L, m, 2, r); calificar(L, m, r) });
+  partidos.forEach(m => {
+    L.res[m.d].push([k, m.h, m.a, m.gh, m.ga]);
     m.ev.forEach(e => { if (e[1] === 'gol') { L.pl[e[3]].g++; if (e[4] != null) L.pl[e[4]].as++ } });
     m.les.forEach(([i, f]) => L.pl[i].les = f);
   });
   // Personas: partido, sueldo, premios, gastos y energía.
-  const jugados = {}; partidos.forEach(m => m.xi.forEach((xi, s) => xi.forEach(i => jugados[i] = [m, s])));
+  const jugados = {}; partidos.forEach(m => m.jug.forEach((xi, s) => xi.forEach(i => jugados[i] = [m, s])));
   Object.values(L.hum).forEach(h => {
     const p = L.pl[h.pid], j = jugados[p.id]; let premio = 0; const det = [];
     if (j) {
@@ -608,19 +669,20 @@ function jugarFecha(L, t, vel) {
     h.ultimo = { n, jugo: !!j, premio, det, gastos, sueldo: h.sueldo, les: p.les > 0 };
     if (j && j[0].les.some(([i]) => i === p.id)) noticia(L, `Te lesionaste: te perdés ${p.les - 1} fecha${p.les - 1 > 1 ? 's' : ''}. El kinesiólogo te puede recuperar antes.`, h.uid);
     h.ofertas = h.ofertas.filter(o => o.hasta >= n + 1);
-    // Protección: si un DT deja en el banco a una persona activa varias fechas seguidas, se puede ir gratis.
+    // Protección: si un DT deja en el banco a una persona que entrenó varias fechas seguidas, se puede ir gratis.
     const club = L.clubs[p.c];
     if (club.dt && enCondiciones(L, h) && !j && !(p.les > 0)) h.banco = (h.banco || 0) + 1; else h.banco = 0;
     if (h.banco >= BANCO_MAX && !h.libre) { h.libre = 1; noticia(L, `Estuviste ${BANCO_MAX} fechas seguidas en el banco: si querés, te podés ir gratis a otro club.`, h.uid) }
     sync(L, h);
   });
-  economia(L, partidos, n);
-  L.ult = { n, temp: L.temp, k, t: t || 0, vel: vel || 6000, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.xi, rat: m.rat, fig: m.fig })) };
-  L.f = k; L.total = n;
+  economia(L, partidos.map(m => ({ h: m.h, a: m.a, gh: m.gh, ga: m.ga, xi: m.tit })), n);
+  L.ult = { n, temp: L.temp, k, t: u.t, vel: u.vel, t2: u.t2, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.jug, tit: m.tit, rat: m.rat, fig: m.fig })) };
+  L.medio = 0; L.f = k; L.total = n;
   if (k === MITAD) ofertas(L, 'mitad');
   if (k === NFECHAS) finTemporada(L);
   return L.ult;
 }
+const jugarFechaCompleta = (L, t, vel, t2) => { jugarFecha(L, t, vel, t2); return segundoTiempo(L) };
 
 // ===================== ofertas de otros clubes =====================
 function ofertas(L, cuando) {
@@ -679,9 +741,9 @@ const debidas = (inicio, ms) => ms < inicio ? 0 : Math.floor((ms - inicio) / DAY
 
 const API = {
   VERSION: 2, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
-  rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
+  rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
-  TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
+  TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, CAM_PREM, FORMA_PREM, SIM_PREM, PRECIO_EDIT_USD, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
   FORMS, MAX_AY, formDe, staff, nivelLibreMax, crearAyudante, crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Motor = API;

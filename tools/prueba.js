@@ -13,7 +13,7 @@ for (let f = 0; f < M.NFECHAS * 2; f++) {
     if (h.plata > 6000 && !h.it.bot) M.accion(L, u, { t: 'comprar', id: 'b1' });
     if (h.ofertas.length) M.accion(L, u, { t: 'aceptar', id: h.ofertas[0].id });
   });
-  M.jugarFecha(L, 0, 6000);
+  M.jugarFechaCompleta(L, 0, 6000);
 }
 console.log('ms', Date.now() - t0, 'temporada', L.temp, 'tamaño foto KB', Math.round(JSON.stringify(L).length / 1024));
 const goles = L.res.flat().length; console.log('partidos en curso', goles);
@@ -25,5 +25,5 @@ const jugaron = new Set(L.ult.partidos.flatMap(m => m.xi.flat()));
 let tit = 0, tot = 0; Object.values(L.hum).forEach(h => { if (h.ue !== L.total) return; tot++; if (jugaron.has(h.pid)) tit++ }); console.log('personas que entrenaron y jugaron la última fecha', tit, '/', tot);
 console.log('tabla Tercera', M.tabla(L, 2).slice(0, 3).map(x => L.clubs[x.id].n + ' ' + x.pts));
 // determinismo
-const A = M.crearLiga('x', 'br'), B = M.crearLiga('x', 'br'); for (let i = 0; i < 5; i++) { M.jugarFecha(A); M.jugarFecha(B) } console.log('determinista', JSON.stringify(A) === JSON.stringify(B));
+const A = M.crearLiga('x', 'br'), B = M.crearLiga('x', 'br'); for (let i = 0; i < 5; i++) { M.jugarFechaCompleta(A); M.jugarFechaCompleta(B) } console.log('determinista', JSON.stringify(A) === JSON.stringify(B));
 console.log(L.clubs.slice(0, 8).map(c => c.n + ' [' + c.sh + ']').join(', '));

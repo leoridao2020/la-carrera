@@ -24,7 +24,8 @@ En ⚙️ (modo prueba) podés jugar fechas sin esperar a las 22:00, sumar "juga
 ## Cómo es el juego
 
 - **11 países** (Argentina, Brasil, México, Colombia, Uruguay, Chile, Paraguay, Ecuador, Perú, Bolivia y Venezuela), cada uno con **Primera, Segunda, Tercera y Cuarta División de 20 clubes**. Todos los clubes y los jugadores de la IA son inventados.
-- Temporada de **38 fechas** (ida y vuelta). Suben 2 y bajan 2.
+- Temporada de **38 fechas** (ida y vuelta). **Suben 4 y bajan 4.**
+- **Partido en dos tiempos:** el primero arranca a las 22:00 y el segundo 10 minutos después. En el entretiempo, el DT o su ayudante puede cambiar la formación y hacer hasta 5 cambios.
 - **Tu jugador:** nombre, país, posición, punto fuerte, número y aspecto. Empieza en Tercera o Cuarta con nivel 45. No envejece. **Segunda, Tercera y Cuarta tienen el mismo nivel** (la IA anda por 46); para llegar a Primera hay que ser muy bueno (ahí la IA anda por 70).
 - **Cada día:** entrenás un atributo (cuanto más alto está, más cuesta subirlo) o descansás para recuperar energía (ese día no jugás).
 - **Para jugar hay que entrenar ese día:** la fecha es todos los días a las 22:00 y juegan los que entrenaron ese día. Una persona que no entrenó solo juega si en su puesto no queda nadie más disponible (entra la mejor). En los clubes sin DT, la IA pone a los mejores de cada puesto (4-3-3), personas o no. En los clubes con DT, decide el DT.
@@ -35,7 +36,7 @@ En ⚙️ (modo prueba) podés jugar fechas sin esperar a las 22:00, sumar "juga
 
 ### DT
 - **Comprar un club se paga con plata real**, una sola vez: **Segunda US$ 20, Tercera y Cuarta US$ 10**. Los clubes de **Primera no se venden**: la meta es llegar ascendiendo, y si el club llega a Primera, el DT lo sigue manejando. Si un club de Primera baja a Segunda, ya se puede comprar. Si un DT compra otro club, deja el anterior (no se devuelve lo pagado). En el modo local el pago es de prueba; online se va a cobrar con Mercado Pago.
-- Al comprar el club le puede cambiar el **nombre** (una vez por temporada), la **sigla**, los **colores**, la **camiseta** y el **escudo** (forma, diseño y símbolo). No se permiten nombres de clubes reales ni malas palabras.
+- Al comprar el club tiene **una edición gratis** del **nombre**, la **sigla**, los **colores**, la **camiseta** y el **escudo** (forma, diseño y símbolo). Después, **cada edición cuesta US$ 5** e incluye los diseños **premium** (camisetas degradé, cuadros, V cruzada y bastones finos; escudos hexágono y antiguo; símbolos trofeo, llama, ancla, castillo y tres estrellas). No se permiten nombres de clubes reales ni malas palabras.
 - **Caja del club:** entra plata de sponsor, entradas (de local), premios por ganar y un extra por cada persona titular; sale en sueldos. Ser campeón o ascender da un premio grande para la caja. Si la caja queda en rojo 5 fechas seguidas, el DT pierde el club.
 - **Obras:** centro de entrenamiento (sus jugadores entrenan mejor), cuerpo médico (menos lesiones) y estadio (más plata de entradas). Cuestan más en las divisiones de arriba.
 - **Equipo:** elige la **formación** (4-3-3, 4-4-2, 3-5-2, 4-5-1, 5-3-2, 3-4-3 o 5-4-1), los 11 titulares (tienen que respetar la formación) y la táctica (defensiva, equilibrada u ofensiva). Si nadie del cuerpo técnico entra en una semana, el equipo se arma automático.

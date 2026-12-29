@@ -61,14 +61,30 @@ function botsJuegan(Lg) { // jugadores de prueba: simulan personas que entran to
     if (h.libre && r() < .5) M.accion(Lg, h.uid, { t: 'irme' });
   });
 }
-function jugarUna(t, vel) { Object.values(G.ligas).forEach(Lg => { botsJuegan(Lg); M.jugarFecha(Lg, t, vel) }) }
+const HT_MS = 10 * 60000, HT_RAPIDO = 35000; // el segundo tiempo arranca 10 minutos después del primero (en el modo prueba, 35 segundos)
+function jugarUna(t, vel, t2) { Object.values(G.ligas).forEach(Lg => { botsJuegan(Lg); M.jugarFecha(Lg, t, vel, t2) }) }
+const cerrarTiempos = () => Object.values(G.ligas).forEach(Lg => M.segundoTiempo(Lg));
 const algunaLiga = () => Object.values(G.ligas)[0];
 function ponerAlDia() {
-  if (!G) return 0; const deb = M.debidas(G.inicio, Date.now()) + G.adel; let n = 0;
-  while (algunaLiga().total < deb && n < 400) { jugarUna(horaFecha(algunaLiga().total + 1), VEL); n++ }
+  if (!G) return 0; const now = Date.now(), A = algunaLiga(); let n = 0;
+  if (A.medio && now >= (A.ult.t2 || 0)) { cerrarTiempos(); n++ }
+  const deb = M.debidas(G.inicio, now) + G.adel;
+  while (A.total + (A.medio ? 1 : 0) < deb && n < 800) {
+    if (A.medio) cerrarTiempos();
+    const t = horaFecha(A.total + 1); jugarUna(t, VEL, t + HT_MS);
+    if (now >= t + HT_MS) cerrarTiempos(); n++;
+  }
   if (n) guardar(); return n;
 }
-function enVivo(Lg) { const u = Lg && Lg.ult; if (!u || !u.t) return null; const m = Math.floor((Date.now() - u.t) / u.vel); return m >= 0 && m <= 92 ? Math.max(1, m) : null }
+// En qué momento del partido estamos: primer tiempo, entretiempo (et) o segundo tiempo.
+function fase(Lg) {
+  const u = Lg && Lg.ult; if (!u || !u.t) return null; const now = Date.now(), m1 = Math.floor((now - u.t) / u.vel);
+  if (m1 < 0) return null; if (m1 < 45) return { min: m1 + 1, et: 0 };
+  const t2 = u.t2 || u.t + HT_MS; if (now < t2) return { min: 45, et: 1, falta: t2 - now };
+  const m2 = 46 + Math.floor((now - t2) / u.vel); return m2 <= 93 ? { min: Math.min(90, m2), et: 0 } : null;
+}
+function enVivo(Lg) { const f = fase(Lg); return f ? f.min : null }
+const vivoTxt = Lg => { const f = fase(Lg); return f ? (f.et ? 'ENTRETIEMPO' : `EN VIVO · ${f.min}'`) : '' };
 
 // ===================== dibujos: avatar, escudo y camiseta =====================
 const PIEL = ['#f3d6bd', '#e2b48c', '#c68a5c', '#9a6440', '#6b4428'];
@@ -81,7 +97,11 @@ function dibujoCamiseta(cam, c1, c2, clip) { // relleno con el diseño, recortad
   const dis = [
     '', `<g fill="${c2}">${[22, 38, 54, 70].map(x => `<rect x="${x}" y="0" width="8" height="100"/>`).join('')}</g>`,
     `<path d="M0 30L30 0L52 0L0 52Z" fill="${c2}" transform="translate(30 30)"/>`,
-    `<rect x="50" y="0" width="50" height="100" fill="${c2}"/>`, `<rect x="0" y="80" width="100" height="10" fill="${c2}"/>`][cam || 0] || '';
+    `<rect x="50" y="0" width="50" height="100" fill="${c2}"/>`, `<rect x="0" y="80" width="100" height="10" fill="${c2}"/>`,
+    `<defs><linearGradient id="g${id}" x1="0" y1="0" x2="0" y2="1"><stop offset=".15" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="100" height="100" fill="url(#g${id})"/>`,
+    `<g fill="${c2}">${[...Array(100)].map((_, k) => { const x = k % 10, y = Math.floor(k / 10); return (x + y) % 2 ? `<rect x="${x * 10}" y="${y * 10}" width="10" height="10"/>` : '' }).join('')}</g>`,
+    `<path d="M14 0L50 44L86 0L98 0L50 58L2 0Z" fill="${c2}"/>`,
+    `<g fill="${c2}">${[...Array(13)].map((_, k) => `<rect x="${k * 8 + 2}" y="0" width="3" height="100"/>`).join('')}</g>`][cam || 0] || '';
   return `<defs><clipPath id="${id}">${clip}</clipPath></defs><g clip-path="url(#${id})"><rect width="100" height="100" fill="${c1}"/>${dis}</g>`;
 }
 function avatar(look, c1, c2, dorsal, sz = 96, cam = 0, traje) {
@@ -104,10 +124,17 @@ function avatar(look, c1, c2, dorsal, sz = 96, cam = 0, traje) {
   <path d="M40 35L46 34M54 34L60 35" stroke="${hc}" stroke-width="1.6" stroke-linecap="round"/>${beard}
   <path d="M45 51Q50 54 55 51" stroke="#5a2a1a" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
 }
-const FORMAS = ['<path d="M50 4L92 16C92 58 76 82 50 96C24 82 8 58 8 16Z"/>', '<circle cx="50" cy="50" r="45"/>', '<path d="M50 3L97 50L50 97L3 50Z"/>'];
+const FORMAS = ['<path d="M50 4L92 16C92 58 76 82 50 96C24 82 8 58 8 16Z"/>', '<circle cx="50" cy="50" r="45"/>', '<path d="M50 3L97 50L50 97L3 50Z"/>',
+  '<path d="M50 4L90 27L90 73L50 96L10 73L10 27Z"/>', '<path d="M8 8L29 15L50 5L71 15L92 8L90 50C86 76 70 88 50 96C30 88 14 76 10 50Z"/>'];
+const estrella = (cx, cy, r) => 'M' + [...Array(10)].map((_, k) => { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * .45 : r; return `${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr).toFixed(1)}` }).join('L') + 'Z';
 const SIMBOLOS = ['', '<path d="M50 30L55.9 42.1L69 43.8L59.5 53L61.8 66L50 59.8L38.2 66L40.5 53L31 43.8L44.1 42.1Z"/>', '<circle cx="50" cy="50" r="15" fill="#fff" stroke="#111" stroke-width="2"/><path d="M50 41L57 46L54.5 54L45.5 54L43 46Z" fill="#111"/>',
   '<circle cx="50" cy="50" r="9"/><g stroke-width="4" stroke-linecap="round">' + [0, 45, 90, 135, 180, 225, 270, 315].map(a => { const r = a * Math.PI / 180; return `<line x1="${50 + Math.cos(r) * 13}" y1="${50 + Math.sin(r) * 13}" x2="${50 + Math.cos(r) * 20}" y2="${50 + Math.sin(r) * 20}"/>` }).join('') + '</g>',
-  '<path d="M54 28L38 54L49 54L45 72L62 44L51 44Z"/>', '<path d="M32 62L30 38L41 48L50 34L59 48L70 38L68 62Z"/>'];
+  '<path d="M54 28L38 54L49 54L45 72L62 44L51 44Z"/>', '<path d="M32 62L30 38L41 48L50 34L59 48L70 38L68 62Z"/>',
+  '<path d="M37 30H63V38C63 48 58 54 53 56V63H60V69H40V63H47V56C42 54 37 48 37 38ZM29 32H37V41C32 41 29 37 29 32ZM63 32H71C71 37 68 41 63 41Z"/>',
+  '<path d="M50 26C59 37 66 44 64 56C62 66 56 72 50 72C42 72 36 66 36 58C36 50 42 46 44 38C46 44 48 46 50 47C53 40 51 33 50 26Z"/>',
+  '<path d="M47 26H53V32H59V37H53V64C58 63 62 60 64 55L60 54L68 46L70 58L67 56C64 65 58 70 50 70C42 70 36 65 33 56L30 58L32 46L40 54L36 55C38 60 42 63 47 64V37H41V32H47Z"/>',
+  '<path d="M31 70V38H38V44H44V38H50V44H56V38H62V44H69V38V70H57V60C57 55 43 55 43 60V70Z"/>',
+  `<path d="${estrella(33, 55, 9)}${estrella(50, 42, 11)}${estrella(67, 55, 9)}"/>`];
 function escudo(c, sz = 18) {
   const e = c.esc || { f: 0, d: 0, s: 0 }, forma = FORMAS[e.f] || FORMAS[0], id = 'es' + (++uidSvg);
   const dis = ['', `<rect x="38" y="0" width="24" height="100" fill="${c.c2}"/>`, `<path d="M0 20L20 0L100 80L80 100Z" fill="${c.c2}"/>`, `<rect x="50" y="0" width="50" height="100" fill="${c.c2}"/>`][e.d] || '';
@@ -131,6 +158,7 @@ function evTxt(Lg, e, m) {
   if (t === 'afu') return `↗️ ${P(a)} (${club}) remató afuera.`;
   if (t === 'ama') return `🟨 Amarilla para ${P(a)} (${club}).`;
   if (t === 'les') return `🚑 ${P(a)} (${club}) se lesionó.`;
+  if (t === 'cam') return `🔁 Cambio en ${club}: entra ${P(a)}${b != null ? `, sale ${P(b)}` : ''}.`;
   return '';
 }
 const golesHasta = (m, min) => { const g = [0, 0]; m.ev.forEach(e => { if (e[1] === 'gol' && e[0] <= min) g[e[2]]++ }); return g };
@@ -150,7 +178,7 @@ function render() {
   const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
   const cDT = r !== 'jug' ? miClubDT() : null, plata = r !== 'jug' ? (cDT ? cDT.caja : null) : yo().plata, h = yo();
   app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Carrera</b></span><span class="chip a">Modo local</span>
-    ${live ? `<span class="live">EN VIVO · ${live}'</span>` : `<span class="mut" style="font-size:14px">Próxima fecha en <b data-cd>${dur(horaFecha(Lg.total + 1) - Date.now())}</b></span>`}
+    ${live ? `<span class="live">${vivoTxt(Lg)}</span>` : `<span class="mut" style="font-size:14px">Próxima fecha en <b data-cd>${dur(horaFecha(Lg.total + 1) - Date.now())}</b></span>`}
     <span style="margin-left:auto" class="row">${ROLES.filter(x => G[x[0]]).length > 1 ? `<span class="opts">${ROLES.filter(x => G[x[0]]).map(([k, n]) => `<button class="sm ${r === k ? 'sel' : ''}" data-rol="${k}">${n}</button>`).join('')}</span>` : ''}<span class="chip">${plata == null ? 'Sin club' : (r !== 'jug' ? 'Caja ' : '') + fm(plata)}</span></span></div></header>
     <nav class="tabs" aria-label="Secciones"><div class="wrap in">${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-go="${k}">${k === 'vivo' && live ? 'En vivo' : n}${k === 'inicio' && h && h.ofertas.length ? ' <span class="badge">' + h.ofertas.length + '</span>' : ''}</button>`).join('')}</div></nav>
     <main class="wrap">${V(Lg)}</main>`;
@@ -229,7 +257,7 @@ function vistaInicio(Lg) {
   const k = Lg.f + 1, prox = M.partidosDe(Lg, c.dv, k).find(([a, b]) => a === c.id || b === c.id);
   const atrs = M.ATR[h.pos].map(([k2, n]) => `<div class="atr"><span>${n}</span><div class="bar"><i style="width:${h.atr[k2]}%"></i></div><span class="v">${dec(h.atr[k2])}</span></div>`).join('');
   const ent = h.it.ent ? M.TX[h.it.ent] : null;
-  const accion = p.les > 0 ? `<p class="badc">🚑 Estás lesionado: te perdés ${plural(p.les, 'fecha', 'fechas')}. Hoy solo podés descansar.</p><div class="row"><button class="pri" data-act="descansar" ${hoy ? 'disabled' : ''}>Descansar (+${M.recupera(h)} energía)</button><button data-act="comprar" data-id="k1">Kinesiólogo (${fm(2000)})</button></div>`
+  const accion = Lg.medio ? `<p class="acc">⚽ Se está jugando la fecha. Cuando termine el partido vas a poder entrenar para la próxima.</p><button class="sm" data-go="vivo">Ver el partido</button>` : p.les > 0 ? `<p class="badc">🚑 Estás lesionado: te perdés ${plural(p.les, 'fecha', 'fechas')}. Hoy solo podés descansar.</p><div class="row"><button class="pri" data-act="descansar" ${hoy ? 'disabled' : ''}>Descansar (+${M.recupera(h)} energía)</button><button data-act="comprar" data-id="k1">Kinesiólogo (${fm(2000)})</button></div>`
     : hoy ? `<p class="okc">✅ ${h.hoy.t === 'e' ? `Hoy entrenaste ${esc(M.ATR[h.pos].find(x => x[0] === h.hoy.a)[1].toLowerCase())}: +${dec(h.hoy.g, 2)}.` : `Hoy descansaste: +${h.hoy.g} de energía.`} Mañana podés de nuevo.</p>`
       : `<p class="mut">Elegí qué entrenar hoy (una vez por día). <b>Si hoy no entrenás, esta noche no jugás</b> (salvo que no haya otro en tu puesto). Entrenar gasta ${M.gasto(h)} de energía${ent ? ` · tenés ${esc(ent.n.toLowerCase())}` : ''}${c.dt && c.ob && c.ob.cen ? ` · tu club tiene centro de entrenamiento nivel ${c.ob.cen}` : ''}.</p>
       <div class="train">${M.ATR[h.pos].map(([k2, n]) => `<button data-act="entrenar" data-atr="${k2}">${n}<small>+${dec(M.ganancia(h, k2, Lg), 2)}</small></button>`).join('')}
@@ -268,18 +296,38 @@ function vistaVivo(Lg) {
   const g = golesHasta(m, min), evs = m.ev.filter(e => e[0] <= min).slice().reverse();
   const otros = u.partidos.filter(x => x.d === m.d && x !== m);
   const yoJ = m.xi[0].includes(pid) || m.xi[1].includes(pid);
-  const pers = s => m.xi[s].filter(i => Lg.pl[i].h).length;
+  const pers = s => (m.tit || m.xi)[s].filter(i => Lg.pl[i].h).length, F = fase(Lg);
+  const miS = Lg.medio && rol() !== 'jug' && miClubDT() ? (m.h === cid ? 0 : m.a === cid ? 1 : -1) : -1;
   return `<div class="grid g2"><div class="card">
-   <div class="row" style="justify-content:space-between"><span class="mut">Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">EN VIVO · ${live}'</span>` : '<span class="chip">Final</span>'}</div>
+   <div class="row" style="justify-content:space-between"><span class="mut">Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">${vivoTxt(Lg)}</span>` : '<span class="chip">Final</span>'}</div>
    <div class="score" style="margin:14px 0"><div>${escudo(Lg.clubs[m.h], 44)}<div><b>${esc(Lg.clubs[m.h].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(0)} de 11</span></div><div class="g">${g[0]} - ${g[1]}</div><div>${escudo(Lg.clubs[m.a], 44)}<div><b>${esc(Lg.clubs[m.a].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(1)} de 11</span></div></div>
    ${live ? `<div class="bar"><i style="width:${Math.min(100, live / 90 * 100)}%"></i></div>` : ''}
    ${!live && yoJ ? `<p style="margin-top:12px">Tu calificación: <b class="acc">${dec(m.rat[pid])}</b>${m.fig === pid ? ' · ⭐ ¡Fuiste la figura!' : ` · Figura: ${esc(Lg.pl[m.fig].n)}`}</p>` : ''}
    ${h && !yoJ ? '<p class="mut" style="margin-top:12px">No jugaste este partido.</p>' : ''}
    ${!live && !h ? `<p style="margin-top:12px" class="mut">Figura: ${esc(Lg.pl[m.fig].n)} (${dec(m.rat[m.fig])})</p>` : ''}
+   ${F && F.et ? `<p class="acc" style="margin-top:10px"><b>Entretiempo.</b> El segundo tiempo arranca en ${dur(F.falta)}.</p>` : ''}
    <div style="margin-top:10px">${evs.length ? evs.map(e => `<div class="ev ${e[3] === pid || e[4] === pid ? 'yo' : ''} ${e[1] === 'gol' ? 'gol' : ''}"><span class="m">${e[0]}'</span><span>${evTxt(Lg, e, m)}</span></div>`).join('') : '<p class="mut">Arrancó el partido…</p>'}</div>
   </div>
   <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
-   ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>`;
+   ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>
+  ${miS === 0 || miS === 1 ? panelET(Lg, m, miS, F) : ''}`;
+}
+// Cambios del entretiempo: formación y hasta 5 cambios, que entran en el segundo tiempo.
+function panelET(Lg, m, s, F) {
+  const c = miClubDT(), cur = m.xi[s], lesion = new Set(m.les.map(x => x[0])), ya = c.ht && c.ht.n === Lg.ult.n;
+  const cnt0 = { DEF: 0, MED: 0, DEL: 0 }; cur.forEach(i => { const p = Lg.pl[i].pos; if (p !== 'ARQ') cnt0[p]++ });
+  if (!S.ht || S.ht.n !== Lg.ult.n || S.ht.c !== c.id) S.ht = { n: Lg.ult.n, c: c.id, xi: (ya ? c.ht.xi : cur.filter(i => !lesion.has(i))).slice(), f: ya ? c.ht.f : (M.FORMS[`${cnt0.DEF}-${cnt0.MED}-${cnt0.DEL}`] ? `${cnt0.DEF}-${cnt0.MED}-${cnt0.DEL}` : (c.form || '4-3-3')) };
+  const H = S.ht, F2 = M.FORMS[H.f], T = { ARQ: 1, DEF: F2[0], MED: F2[1], DEL: F2[2] }, sel = new Set(H.xi), cnt = {}; M.POS.forEach(p => cnt[p] = H.xi.filter(i => Lg.pl[i].pos === p).length);
+  const cambios = H.xi.filter(i => !cur.includes(i)).length, bien = H.xi.length === 11 && M.POS.every(p => cnt[p] === T[p]) && cambios <= 5;
+  const puede = p => !(p.les > 0) && !lesion.has(p.id) && (!p.h || M.enCondiciones(Lg, Lg.hum[p.h]) || cur.includes(p.id));
+  const lista = c.pl.map(i => Lg.pl[i]).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos) || (cur.includes(b.id) - cur.includes(a.id)) || b.ov - a.ov);
+  return `<div class="card" style="margin-top:16px;border-color:var(--acc)"><h3>🔁 Cambios para el segundo tiempo</h3>
+   <p class="mut">${F && F.et ? `Es el entretiempo: tenés ${dur(F.falta)} para mandarlos.` : 'Los podés mandar hasta que arranque el segundo tiempo.'} Podés cambiar la formación y hacer hasta 5 cambios. ${ya ? '<b class="okc">Ya mandaste cambios (los podés corregir).</b>' : 'Si no mandás nada, siguen los mismos (y si alguien se lesionó, entra el mejor de su puesto).'}</p>
+   <div class="opts" style="margin:8px 0">${Object.keys(M.FORMS).map(f => `<button class="sm ${H.f === f ? 'sel' : ''}" data-htf="${f}">${f}</button>`).join('')}</div>
+   <p><b class="${bien ? 'okc' : 'acc'}">${H.xi.length} de 11</b> <span class="mut">· ${M.POS.map(p => `<span class="${cnt[p] === T[p] ? '' : 'acc'}">${cnt[p]}/${T[p]} ${p}</span>`).join(' · ')} · <span class="${cambios <= 5 ? '' : 'badc'}">${cambios} de 5 cambios</span></span></p>
+   <div class="row" style="margin-bottom:8px"><button class="pri" data-act="mandarET" ${bien ? '' : 'disabled'}>Mandar cambios</button></div>
+   <div class="scroll"><table><tr><th>Jugador</th><th>Puesto</th><th class="n">Nivel</th><th></th></tr>
+   ${lista.map(p => { const ok = puede(p); return `<tr class="${sel.has(p.id) ? 'me' : ''}"><td><label class="ck"><input type="checkbox" data-ht="${p.id}" ${sel.has(p.id) ? 'checked' : ''} ${ok ? '' : 'disabled'}> ${esc(p.n)}${p.h ? ' 👤' : ''}</label></td><td>${p.pos}</td><td class="n">${p.ov}</td><td>${lesion.has(p.id) ? '<span class="chip n">🚑 Se lesionó</span>' : !ok ? estadoJug(Lg, p, { xi: [] }) : cur.includes(p.id) ? '<span class="chip y">En cancha</span>' : '<span class="mut">Suplente</span>'}</td></tr>` }).join('')}</table></div></div>`;
 }
 
 function chipJug(Lg, i, yoPid, sel) {
@@ -390,7 +438,8 @@ function vistaDTClub(Lg) {
   const tb = M.tabla(Lg, c.dv, enVivo(Lg) ? Lg.ult.k : 0), pos = tb.findIndex(x => x.id === c.id) + 1, al = M.alineacion(Lg, c.id);
   const e = c.esc || { f: 0, d: 0, s: 0 }, ed = S.edit || (S.edit = { n: c.n, sh: c.sh, c1: c.c1, c2: c.c2, cam: c.cam || 0, esc: { ...e } });
   const prev = { ...c, n: ed.n, sh: ed.sh, c1: ed.c1, c2: ed.c2, cam: ed.cam, esc: ed.esc };
-  const btns = (k, arr, cur) => `<div class="opts">${arr.map((n, i) => `<button class="sm ${cur === i ? 'sel' : ''}" data-ed="${k}" data-v="${i}">${n}</button>`).join('')}</div>`;
+  const prem = { cam: M.CAM_PREM, f: M.FORMA_PREM, s: M.SIM_PREM, d: 99 }, premSel = ed.cam >= M.CAM_PREM || ed.esc.f >= M.FORMA_PREM || ed.esc.s >= M.SIM_PREM, gratis = c.edLibre && !premSel;
+  const btns = (k, arr, cur) => `<div class="opts">${arr.map((n, i) => `<button class="sm ${cur === i ? 'sel' : ''}" data-ed="${k}" data-v="${i}">${n}${i >= prem[k] ? ' ⭐' : ''}</button>`).join('')}</div>`;
   return `<div class="card" style="margin-bottom:16px"><div class="row">${escudo(c, 64)}<div><h2>${esc(c.n)}</h2><div class="mut">${M.DIVS[c.dv]} División · ${pos}.º en la tabla · DT: ${esc(D.nombre)} · ${plural(al.xi.filter(i => Lg.pl[i].h).length, 'persona titular', 'personas titulares')}</div></div></div></div>
   <div class="grid g3">
    <div class="card"><h3>💰 Caja del club</h3><div class="big ${c.caja < 0 ? 'badc' : ''}">${fm(c.caja)}</div>
@@ -403,14 +452,16 @@ function vistaDTClub(Lg) {
   </div>
   <div class="card" style="margin-top:16px"><h3>🎨 Nombre, escudo y camiseta</h3>
    <div class="grid g2"><div class="grid" style="gap:12px">
-    <label>Nombre del club${c.cn === Lg.temp ? ' <span class="mut">(ya lo cambiaste esta temporada)</span>' : ' <span class="mut">(se puede cambiar una vez por temporada; nada de nombres de clubes reales)</span>'}<input id="edn" maxlength="30" value="${esc(ed.n)}" ${c.cn === Lg.temp ? 'disabled' : ''}></label>
+    <p class="${c.edLibre ? 'okc' : 'mut'}" style="margin:0">${c.edLibre ? `Tenés <b>1 edición gratis</b> (la de la compra). Después, cada cambio cuesta US$ ${M.PRECIO_EDIT_USD} e incluye los diseños premium ⭐.` : `Ya usaste la edición gratis. Cada cambio cuesta <b>US$ ${M.PRECIO_EDIT_USD}</b> e incluye los diseños premium ⭐.`}</p>
+    <label>Nombre del club <span class="mut">(nada de nombres de clubes reales)</span><input id="edn" maxlength="30" value="${esc(ed.n)}"></label>
     <label>Sigla (2 o 3 letras)<input id="edsh" maxlength="3" value="${esc(ed.sh)}" style="max-width:110px;text-transform:uppercase"></label>
     <div class="row"><label>Color 1<input id="edc1" type="color" value="${esc(ed.c1)}" style="width:80px;padding:4px"></label><label>Color 2<input id="edc2" type="color" value="${esc(ed.c2)}" style="width:80px;padding:4px"></label></div>
     <div><div class="lab">Camiseta</div>${btns('cam', M.CAMISETAS, ed.cam)}</div>
     <div><div class="lab">Forma del escudo</div>${btns('f', M.ESC_FORMAS, ed.esc.f)}</div>
     <div><div class="lab">Diseño del escudo</div>${btns('d', M.ESC_DIS, ed.esc.d)}</div>
     <div><div class="lab">Símbolo (si no elegís, va la sigla)</div>${btns('s', M.ESC_SIM, ed.esc.s)}</div>
-    <div class="row"><button class="pri" data-act="guardarClub">Guardar cambios</button><button data-act="descartarClub">Descartar</button></div>
+    <div class="row"><button class="pri" data-act="${gratis ? 'guardarClub' : 'guardarClubPago'}">${gratis ? 'Guardar (gratis)' : `Guardar · US$ ${M.PRECIO_EDIT_USD}`}</button><button data-act="descartarClub">Descartar</button></div>
+    ${c.edLibre && premSel ? `<p class="mut" style="font-size:14px;margin:0">Elegiste un diseño premium ⭐: va con la edición de US$ ${M.PRECIO_EDIT_USD}. Si querés usar la edición gratis, elegí diseños sin estrella.</p>` : ''}
    </div><div class="row" style="justify-content:center;align-content:center;gap:24px">${escudo(prev, 130)}${camisetaGrande(prev, 150)}<div style="width:100%;text-align:center"><b style="font-size:20px">${esc(ed.n)}</b></div></div></div></div>
   ${vistaAyudantes(Lg, c)}
   <div style="margin-top:16px">${vistaComprar(Lg, D, c)}</div>
@@ -508,7 +559,11 @@ function autoActividad() { // en las fechas adelantadas, tu jugador hace su acti
   ['dt', 'ay'].forEach(k => { if (G[k]) M.accionDT(G.ligas[G[k].pais], G[k].uid, { t: 'ping' }) });
 }
 function adelantar(n) {
-  for (let i = 0; i < n; i++) { autoActividad(); G.adel++; const last = i === n - 1; jugarUna(last ? Date.now() : Date.now() - DAY, last ? VEL_RAPIDA : VEL) }
+  if (algunaLiga().medio) cerrarTiempos();
+  for (let i = 0; i < n; i++) {
+    autoActividad(); G.adel++; const now = Date.now();
+    if (i === n - 1) jugarUna(now, VEL_RAPIDA, now + HT_RAPIDO); else { jugarUna(now - DAY, VEL, now - DAY + HT_MS); cerrarTiempos() }
+  }
   guardar(); S.view = 'vivo'; S.xiSel = null; toast(n === 1 ? '¡Arrancó la fecha!' : `Se jugaron ${n} fechas. Mirá la última en vivo.`); render();
 }
 function leerCrear() { const n = $('#cnom'), p = $('#cpais'), d = $('#cdor'); if (n) S.crear.nombre = n.value; if (p) S.crear.pais = p.value; if (d) S.crear.dorsal = Math.max(1, Math.min(99, +d.value || 1)) }
@@ -549,6 +604,7 @@ document.addEventListener('click', ev => {
   if (b.dataset.dv) { S.ligaDv = +b.dataset.dv; render(); return }
   if (b.dataset.cdv) { leerEdit(); S.clubDv = +b.dataset.cdv; render(); return }
   if (b.dataset.merc) { S.merc = b.dataset.merc; render(); return }
+  if (b.dataset.htf) { S.ht.f = b.dataset.htf; render(); return }
   if (b.dataset.mpos != null && !b.dataset.act) { S.mpos = b.dataset.mpos; render(); return }
   if (b.dataset.ed) { leerEdit(); const k = b.dataset.ed, v = +b.dataset.v; if (k === 'cam') S.edit.cam = v; else S.edit.esc[k] = v; render(); return }
   const a = b.dataset.act; if (!a) return;
@@ -566,7 +622,12 @@ document.addEventListener('click', ev => {
   if (a === 'comprarClub') { const c = LD().clubs[+b.dataset.cid], act = miClubDT(); preguntar(`Pago de prueba: comprar ${c.n} por US$ ${M.PRECIO_USD[c.dv]}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nEn el modo local no se cobra nada. Online, acá se abre Mercado Pago.`, () => { S.edit = null; S.xiSel = null; hacerDT({ t: 'comprarClub', cid: c.id, pago: 'prueba-' + Date.now().toString(36) }) }); return }
   if (a === 'dejarClub') { preguntar('¿Seguro que querés dejar tu club? No se devuelve lo que pagaste.', () => { S.edit = null; hacerDT({ t: 'dejarClub' }) }); return }
   if (a === 'obra') return hacerDT({ t: 'obra', k: b.dataset.k });
-  if (a === 'guardarClub') { leerEdit(); const e = S.edit, c = miClubDT(); const q = { sh: e.sh, c1: e.c1, c2: e.c2, cam: e.cam, esc: e.esc }; if (e.n !== c.n) q.n = e.n; const r = hacerDT({ t: 'editar', ...q }); if (r.ok) { S.edit = null; render() } return }
+  if (a === 'guardarClub' || a === 'guardarClubPago') {
+    leerEdit(); const e = S.edit, c = miClubDT(); const q = { sh: e.sh, c1: e.c1, c2: e.c2, cam: e.cam, esc: e.esc }; if (e.n !== c.n) q.n = e.n;
+    const ir = () => { const r = hacerDT({ t: 'editar', ...q }); if (r.ok) { S.edit = null; render() } };
+    if (a === 'guardarClub') return ir();
+    preguntar(`Pago de prueba: editar el club por US$ ${M.PRECIO_EDIT_USD} (incluye los diseños premium).\n\nEn el modo local no se cobra nada. Online, acá se abre Mercado Pago.`, () => { q.pago = 'edit-' + Date.now().toString(36); ir() }); return;
+  }
   if (a === 'descartarClub') { S.edit = null; render(); return }
   if (a === 'tactica') return hacerDT({ t: 'tactica', tac: b.dataset.tac });
   if (a === 'alinear') return hacerDT({ t: 'alinear', xi: S.xiSel, tac: miClubDT().tac });
@@ -577,6 +638,7 @@ document.addEventListener('click', ev => {
   if (a === 'quitarVenta') return hacerDT({ t: 'quitarVenta', pid: +b.dataset.pid });
   if (a === 'aceptarVenta') { const pid = +b.dataset.pid, i = +b.dataset.i; preguntar('¿Vender a este jugador con esta oferta?', () => hacerDT({ t: 'aceptarVenta', pid, i })); return }
   if (a === 'formacion') { S.xiSel = null; return hacerDT({ t: 'formacion', f: b.dataset.f }) }
+  if (a === 'mandarET') return hacerDT({ t: 'entretiempo', xi: S.ht.xi, f: S.ht.f });
   if (a === 'invitar') return hacerDT({ t: 'invitar' });
   if (a === 'copiarLink') { const el = $('#invlink'); try { navigator.clipboard.writeText(el.value).then(() => toast('Link copiado.'), () => { el.select(); toast('Seleccioná el link y copialo.') }) } catch { el.select(); toast('Seleccioná el link y copialo.') } return }
   if (a === 'quitarAyudante') { const u = b.dataset.uid; preguntar('¿Sacar a este ayudante del cuerpo técnico?', () => hacerDT({ t: 'quitarAyudante', uid: u })); return }
@@ -596,6 +658,7 @@ document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'lpais') { S.ligaCo = t.value; S.ligaDv = 0; render() }
   if (t.id === 'cpais') S.crear.pais = t.value;
+  if (t.dataset.ht) { const id = +t.dataset.ht; if (t.checked) { if (!S.ht.xi.includes(id)) S.ht.xi.push(id) } else S.ht.xi = S.ht.xi.filter(i => i !== id); render(); return }
   if (t.dataset.sel) { const id = +t.dataset.sel; if (t.checked) { if (!S.xiSel.includes(id)) S.xiSel.push(id) } else S.xiSel = S.xiSel.filter(i => i !== id); render() }
   if (t.id === 'edc1' || t.id === 'edc2') { leerEdit(); render() }
 });

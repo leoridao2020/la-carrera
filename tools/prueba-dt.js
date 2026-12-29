@@ -17,7 +17,9 @@ console.log('compró', club.n, M.DIVS[club.dv], 'caja', club.caja, 'sueldos', M.
 console.log('nombre real:', M.accionDT(L, 'dt1', { t: 'editar', n: 'Club Atlético Boca Juniors' }).err);
 console.log('mala palabra:', M.accionDT(L, 'dt1', { t: 'editar', n: 'Los Pelotudos FC' }).err);
 ok(M.accionDT(L, 'dt1', { t: 'editar', n: 'Los Pibes del Sur', sh: 'lps', c1: '#123456', c2: '#ffffff', cam: 1, esc: { f: 1, d: 2, s: 1 } }));
-console.log('segundo cambio:', M.accionDT(L, 'dt1', { t: 'editar', n: 'Otro Nombre FC' }).err, '· ahora:', club.n, club.sh);
+console.log('segundo cambio gratis:', M.accionDT(L, 'dt1', { t: 'editar', n: 'Otro Nombre FC' }).err, '· ahora:', club.n, club.sh);
+console.log('segundo cambio pagando, con camiseta premium:', ok(M.accionDT(L, 'dt1', { t: 'editar', n: 'Otro Nombre FC', cam: 6, pago: 'edit-1' })).msg, club.n, M.CAMISETAS[club.cam]);
+console.log('premium en la edición gratis del DT2:', M.accionDT(L, 'dt2', { t: 'editar', esc: { f: 4, d: 0, s: 0 } }).err);
 // fichar un jugador libre / de la IA
 const ia = L.pl.find(p => !p.h && p.c >= 0 && L.clubs[p.c].dv === 3 && !L.clubs[p.c].dt && p.pos === 'DEL' && p.ov >= 40 && p.ov <= 43);
 console.log(ok(M.accionDT(L, 'dt1', { t: 'ficharIA', pid: ia.id })).msg, 'plantel', club.pl.length);
@@ -33,12 +35,12 @@ const sinPersona = club.pl.filter(i => !L.pl[i].h); ok(M.accionDT(L, 'dt1', { t:
 const de = (pos, n) => sinPersona.filter(i => L.pl[i].pos === pos).slice(0, n); const xi = [...de('ARQ', 1), ...de('DEF', 4), ...de('MED', 3), ...de('DEL', 3)];
 console.log('11 que no respetan la formación:', M.accionDT(L, 'dt1', { t: 'alinear', xi: [...de('ARQ', 1), ...de('DEF', 5), ...de('MED', 3), ...de('DEL', 2)] }).err);
 ok(M.accionDT(L, 'dt1', { t: 'alinear', xi, tac: 'ofe' }));
-for (let f = 0; f < 4; f++) { Object.keys(L.hum).forEach(u => M.accion(L, u, { t: 'entrenar', atr: M.ATR[L.hum[u].pos][0][0] })); M.accionDT(L, 'dt1', { t: 'tactica', tac: 'ofe' }); M.jugarFecha(L) }
+for (let f = 0; f < 4; f++) { Object.keys(L.hum).forEach(u => M.accion(L, u, { t: 'entrenar', atr: M.ATR[L.hum[u].pos][0][0] })); M.accionDT(L, 'dt1', { t: 'tactica', tac: 'ofe' }); M.jugarFechaCompleta(L) }
 console.log('persona en el banco:', target.banco, 'libre', target.libre, '· caja', club.caja, club.fin);
 console.log(ok(M.accion(L, target.uid, { t: 'irme' })).msg);
 // sin entrenar no juega
 const vago = Object.values(L.hum).find(h => !L.clubs[L.pl[h.pid].c].dt);
-M.jugarFecha(L);
+M.jugarFechaCompleta(L);
 console.log('no entrenó hoy → en condiciones:', M.enCondiciones(L, vago), '· titular:', M.alineacion(L, L.pl[vago.pid].c).xi.includes(vago.pid));
 // mercado acorde a la división
 const altos = L.pl.filter(p => !p.h && p.c >= 0 && L.clubs[p.c].dv === 0)[0], libreAlto = L.pl.find(p => p.c === -1 && p.ov > M.nivelLibreMax(L, club));
@@ -56,9 +58,9 @@ const caja1 = club.caja; console.log(ok(M.accionDT(L, 'dt1', { t: 'aceptarVenta'
 // obra y temporada entera
 console.log('obra centro de entrenamiento cuesta', M.precioObra(club, 'cen'), '· caja', club.caja); club.caja += 30000; ok(M.accionDT(L, 'dt1', { t: 'obra', k: 'cen' }));
 const caja0 = club.caja;
-for (let f = L.f; f < M.NFECHAS; f++) { M.accionDT(L, 'dt1', { t: 'tactica', tac: 'equ' }); M.jugarFecha(L) }
+for (let f = L.f; f < M.NFECHAS; f++) { M.accionDT(L, 'dt1', { t: 'tactica', tac: 'equ' }); M.jugarFechaCompleta(L) }
 console.log('fin de temporada · caja', caja0, '→', club.caja, '· DT2 club', L.dts.dt2.club, '· div', M.DIVS[club.dv]);
 console.log(D.hist.map(x => x.t).join(' | '));
 const A = M.crearLiga('x', 'cl'), B = M.crearLiga('x', 'cl');
-[A, B].forEach(X => { M.crearDT(X, 'd', { nombre: 'Dd' }); M.accionDT(X, 'd', { t: 'comprarClub', cid: X.divs[3][3], pago: 'x' }); for (let i = 0; i < 6; i++) M.jugarFecha(X) });
+[A, B].forEach(X => { M.crearDT(X, 'd', { nombre: 'Dd' }); M.accionDT(X, 'd', { t: 'comprarClub', cid: X.divs[3][3], pago: 'x' }); for (let i = 0; i < 6; i++) M.jugarFechaCompleta(X) });
 console.log('determinista', JSON.stringify(A) === JSON.stringify(B));
