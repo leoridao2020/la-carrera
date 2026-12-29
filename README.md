@@ -3,9 +3,9 @@
 Juego de fútbol latinoamericano en el navegador con **dos formas de jugar** en el mismo mundo:
 
 - **Jugador**: entra gratis a un club de Tercera o Cuarta, entrena todos los días para poder jugar, cobra un sueldo, se compra cosas y va subiendo con ofertas de clubes mejores.
-- **DT**: compra un club de Tercera o Cuarta por **US$ 10** (plata real), le pone nombre, escudo y camiseta, elige el equipo, ficha jugadores y maneja la caja.
+- **DT**: compra un club con plata real (**Segunda US$ 20, Tercera y Cuarta US$ 10**), le pone nombre, escudo y camiseta, elige el equipo, ficha jugadores y maneja la caja.
 
-Hay **una fecha por día a las 21:00 de Argentina**, con partidos en vivo.
+Hay **una fecha por día a las 22:00 de Argentina**, con partidos en vivo.
 
 Es un juego hermano de [La Comisión](https://github.com/leoridao2020/la-comision), pero separado: tiene su propio repositorio, su propio proyecto de Firebase y su propio sitio.
 
@@ -19,22 +19,22 @@ Abrí `index.html` en el navegador. Si lo abrís como archivo y no carga, levant
 python3 -m http.server 8000
 ```
 
-En ⚙️ (modo prueba) podés jugar fechas sin esperar a las 21:00, sumar "jugadores de prueba" que simulan otras personas y crear también un DT (o un jugador) en otro país. Con los botones de arriba cambiás entre los dos.
+En ⚙️ (modo prueba) podés jugar fechas sin esperar a las 22:00, sumar "jugadores de prueba" que simulan otras personas y crear también un DT (o un jugador) en otro país. Con los botones de arriba cambiás entre los dos.
 
 ## Cómo es el juego
 
 - **11 países** (Argentina, Brasil, México, Colombia, Uruguay, Chile, Paraguay, Ecuador, Perú, Bolivia y Venezuela), cada uno con **Primera, Segunda, Tercera y Cuarta División de 20 clubes**. Todos los clubes y los jugadores de la IA son inventados.
 - Temporada de **38 fechas** (ida y vuelta). Suben 2 y bajan 2.
-- **Tu jugador:** nombre, país, posición, punto fuerte, número y aspecto. Empieza en Tercera o Cuarta con nivel 45. No envejece. Para llegar a Segunda y Primera hay que ser muy bueno (los titulares de la IA de Primera andan por nivel 70).
+- **Tu jugador:** nombre, país, posición, punto fuerte, número y aspecto. Empieza en Tercera o Cuarta con nivel 45. No envejece. **Segunda, Tercera y Cuarta tienen el mismo nivel** (la IA anda por 46); para llegar a Primera hay que ser muy bueno (ahí la IA anda por 70).
 - **Cada día:** entrenás un atributo (cuanto más alto está, más cuesta subirlo) o descansás para recuperar energía (ese día no jugás).
-- **Para jugar hay que entrenar ese día:** la fecha es todos los días a las 21:00 y solo juegan las personas que entrenaron ese día. En los clubes sin DT, la IA pone a los mejores de cada puesto (4-3-3), personas o no. En los clubes con DT, decide el DT.
+- **Para jugar hay que entrenar ese día:** la fecha es todos los días a las 22:00 y juegan los que entrenaron ese día. Una persona que no entrenó solo juega si en su puesto no queda nadie más disponible (entra la mejor). En los clubes sin DT, la IA pone a los mejores de cada puesto (4-3-3), personas o no. En los clubes con DT, decide el DT.
 - **Club inicial:** lo elige el juego. Es el club de Tercera o Cuarta que ya tenga más personas y todavía tenga lugar en tu puesto, así los planteles se van llenando de gente.
 - **Sueldo** por fecha según la división y tu nivel, más premios por goles, asistencias, victorias y por ser la figura.
 - **Tienda:** botines (suman nivel en los partidos), entrenador personal y nutricionista (se pagan por fecha), kinesiólogo, masajes y cosas de prestigio (moto, auto, casa…). **Todo es plata del juego, nunca plata real.**
 - **Ofertas:** en la mitad y al final de cada temporada, los clubes de la IA mejores que el tuyo te ofrecen contrato si sos mejor que su titular en tu puesto. Los DTs te pueden ofertar cuando el mercado está abierto. Tenés 3 días para decidir.
 
 ### DT
-- **Comprar un club cuesta US$ 10 (plata real)**, una sola vez. Solo se venden clubes de **Tercera y Cuarta** sin DT: los de Primera y Segunda no se compran, se llega ascendiendo. Si un DT compra otro club, deja el anterior (no se devuelve lo pagado). En el modo local el pago es de prueba; online se va a cobrar con Mercado Pago.
+- **Comprar un club se paga con plata real**, una sola vez: **Segunda US$ 20, Tercera y Cuarta US$ 10**. Los clubes de **Primera no se venden**: la meta es llegar ascendiendo, y si el club llega a Primera, el DT lo sigue manejando. Si un club de Primera baja a Segunda, ya se puede comprar. Si un DT compra otro club, deja el anterior (no se devuelve lo pagado). En el modo local el pago es de prueba; online se va a cobrar con Mercado Pago.
 - Al comprar el club le puede cambiar el **nombre** (una vez por temporada), la **sigla**, los **colores**, la **camiseta** y el **escudo** (forma, diseño y símbolo). No se permiten nombres de clubes reales ni malas palabras.
 - **Caja del club:** entra plata de sponsor, entradas (de local), premios por ganar y un extra por cada persona titular; sale en sueldos. Ser campeón o ascender da un premio grande para la caja. Si la caja queda en rojo 5 fechas seguidas, el DT pierde el club.
 - **Obras:** centro de entrenamiento (sus jugadores entrenan mejor), cuerpo médico (menos lesiones) y estadio (más plata de entradas). Cuestan más en las divisiones de arriba.
@@ -61,5 +61,5 @@ El objetivo es **menos de 50.000 lecturas de Firestore por día**.
 - Cada país es **un solo documento "foto"** (unos 200 KB) con sus clubes, jugadores, tablas y la última fecha.
 - Cada persona lee **2 documentos**: la foto de su país y su propio documento de acciones. Son unas 5 a 10 lecturas por persona por día.
 - Entrenar, descansar, comprar o, si sos DT, armar el equipo y ofertar **escribe solo en tu propio documento**. El juego te muestra el resultado al instante porque el cálculo es el mismo que va a hacer el robot.
-- A las 21:00 un **robot de GitHub Actions** lee las fotos y las acciones del día, juega la fecha con `motor.js` y publica las fotos nuevas.
+- A las 22:00 un **robot de GitHub Actions** lee las fotos y las acciones del día, juega la fecha con `motor.js` y publica las fotos nuevas.
 - El partido en vivo se calcula en el teléfono de cada uno a partir de la foto, así que no gasta lecturas.

@@ -31,7 +31,9 @@ const PAISES = [
   { id: 've', n: 'Venezuela', f: '🇻🇪', lg: 'es', cf: .91 }];
 const PX = {}; PAISES.forEach(p => PX[p.id] = p);
 const DIVS = ['Primera', 'Segunda', 'Tercera', 'Cuarta'];
-const DIV_INICIO = [2, 3]; // los jugadores nuevos entran en Tercera o Cuarta, y los DTs solo compran clubes de esas divisiones
+const DIV_INICIO = [2, 3]; // los jugadores nuevos entran en Tercera o Cuarta
+const PRECIO_USD = [0, 20, 10, 10]; // comprar un club (plata real): Primera no se vende, Segunda US$ 20, Tercera y Cuarta US$ 10
+const DIV_COMPRA = [1, 2, 3];
 const NCLUB = 20, NFECHAS = (NCLUB - 1) * 2, MITAD = NCLUB - 1;
 const SUBEN = 2;
 
@@ -73,8 +75,8 @@ const ATR = {
   DEL: [['tir', 'Tiro'], ['dfn', 'Definición'], ['vel', 'Velocidad'], ['tec', 'Técnica'], ['cab', 'Cabezazo']]
 };
 // Nivel medio de los jugadores de la IA por división, y sueldo base (por fecha) para un jugador de ese nivel.
-const MEDIA = [70, 60, 50, 41];
-const BASE = [15000, 5000, 1500, 600];
+const MEDIA = [70, 46, 46, 46]; // Segunda, Tercera y Cuarta tienen el mismo nivel; Primera es mucho más fuerte
+const BASE = [15000, 2500, 1500, 1000];
 const NIVEL_INICIAL = 45;
 
 // Tienda. Todo se paga con plata del juego.
@@ -258,11 +260,10 @@ function transferir(L, h, o) {
 // El DT compra un club con su plata. La caja del club paga los sueldos y las obras; el DT cobra un sueldo de la caja.
 const TACS = { def: 'Defensiva', equ: 'Equilibrada', ofe: 'Ofensiva' };
 const TM = { def: [.85, .82], equ: [1, 1], ofe: [1.15, 1.12] }; // [mis goles, goles del rival]
-const CAJA_INI = [800000, 250000, 80000, 30000]; // plata que trae la caja de un club cuando se compra
-const SPONSOR = [240000, 73000, 26000, 11000], ENTRADA = [210000, 65000, 23000, 9500], PREMIO_V = [40000, 15000, 5000, 2000];
-const PREMIO_PERSONA = [2000, 600, 200, 80]; // los sponsors pagan más por cada persona titular
-const PREMIO_CAMP = [500000, 150000, 50000, 20000], PREMIO_ASC = [0, 150000, 50000, 20000]; // a la caja del club
-const PRECIO_CLUB_USD = 10; // comprar un club se paga con plata real
+const CAJA_INI = [800000, 120000, 60000, 40000]; // plata que trae la caja de un club cuando se compra
+const SPONSOR = [240000, 25000, 20000, 20000], ENTRADA = [210000, 18000, 15000, 15000], PREMIO_V = [40000, 6000, 4000, 4000];
+const PREMIO_PERSONA = [2000, 300, 200, 200]; // los sponsors pagan más por cada persona titular
+const PREMIO_CAMP = [500000, 150000, 80000, 50000], PREMIO_ASC = [0, 500000, 50000, 30000]; // a la caja del club (ascenso: según la división de donde sube)
 const PL_MIN = 14, PL_MAX = 25, ROJO_MAX = 5, BANCO_MAX = 3;
 const OBRAS = {
   cen: { n: 'Centro de entrenamiento', d: '+10% de entrenamiento por nivel para tus jugadores', p: [50000, 250000, 1000000] },
@@ -325,12 +326,12 @@ function accionDT(L, uid, a) {
     const nc = L.clubs[a.cid]; if (!nc) return { err: 'Ese club no existe.' };
     if (!a.pago) return { err: 'Falta el pago del club.' };
     if (D.pagos.includes(a.pago)) return { err: 'Ese pago ya se usó.' };
-    if (!DIV_INICIO.includes(nc.dv)) return { err: `Solo se pueden comprar clubes de ${DIV_INICIO.map(d => DIVS[d]).join(' y ')}. A Primera y Segunda se llega ascendiendo.` };
+    if (!DIV_COMPRA.includes(nc.dv)) return { err: 'Los clubes de Primera no se venden: a Primera se llega ascendiendo.' };
     if (nc.dt) return { err: 'Ese club ya tiene dueño.' };
     if (c) soltarClub(L, D, c, `Dejó ${c.n}.`);
     D.pagos.push(String(a.pago));
     nc.dt = uid; nc.caja = CAJA_INI[nc.dv]; nc.xi = null; nc.tac = 'equ'; nc.rojo = 0; nc.ob = { cen: 0, med: 0, est: 0 }; nc.cn = null;
-    D.club = nc.id; D.hist.push({ n: L.total, temp: L.temp, t: `Compró ${nc.n} (${DIVS[nc.dv]}).` });
+    D.club = nc.id; D.hist.push({ n: L.total, temp: L.temp, t: `Compró ${nc.n} (${DIVS[nc.dv]}, US$ ${PRECIO_USD[nc.dv]}).` });
     noticia(L, `${D.nombre} compró ${nc.n} y es el nuevo DT.`, uid);
     return { ok: 1, msg: `¡Compraste ${nc.n}! Ahora podés cambiarle el nombre, el escudo y la camiseta.` };
   }
@@ -415,24 +416,29 @@ function economia(L, partidos, n) {
 }
 
 // ===================== equipo titular =====================
-// Solo juegan las personas que entrenaron en los últimos 2 días. La IA pone a los mejores de cada puesto (4-3-3); si el club tiene DT humano, decide él.
+// Juegan los que entrenaron ese día. Una persona que no entrenó solo juega si en su puesto no queda nadie más (entra la mejor).
+// La IA pone a los mejores de cada puesto (4-3-3); si el club tiene DT humano, decide él.
 function alineacion(L, cid) {
   const c = L.clubs[cid], usados = new Set(), xi = [];
-  const ok = c.pl.map(i => L.pl[i]).filter(p => !(p.les > 0) && !(p.h && !enCondiciones(L, L.hum[p.h])));
-  if (c.dt && c.xi && dtActivo(L, c)) { // el DT eligió: se respeta, y si falta alguien (lesión, venta) se completa
-    const mejor = (f) => ok.filter(p => !usados.has(p.id) && f(p)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id)[0];
-    c.xi.forEach(i => { const p = L.pl[i]; if (p && p.c === c.id && !(p.les > 0) && !usados.has(i) && !(p.pos === 'ARQ' && xi.some(j => L.pl[j].pos === 'ARQ'))) { xi.push(i); usados.add(i) } });
-    if (!xi.some(i => L.pl[i].pos === 'ARQ')) { const a = mejor(p => p.pos === 'ARQ') || mejor(() => true); if (a) { xi.push(a.id); usados.add(a.id) } }
-    while (xi.length < 11) { const x = mejor(p => p.pos !== 'ARQ') || mejor(() => true); if (!x) break; xi.push(x.id); usados.add(x.id) }
-    const banco = ok.filter(p => !usados.has(p.id)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id).map(p => p.id);
-    return { xi, banco, les: c.pl.filter(i => L.pl[i].les > 0), sin: c.pl.filter(i => L.pl[i].h && !(L.pl[i].les > 0) && !enCondiciones(L, L.hum[L.pl[i].h])), dt: 1 };
-  }
+  const sanos = c.pl.map(i => L.pl[i]).filter(p => !(p.les > 0));
+  const entreno = p => !p.h || enCondiciones(L, L.hum[p.h]);
+  const ok = sanos.filter(entreno), reserva = sanos.filter(p => !entreno(p));
   const orden = (a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id;
-  POS.forEach(pos => { ok.filter(p => p.pos === pos).sort(orden).slice(0, FORM[pos]).forEach(p => { xi.push(p.id); usados.add(p.id) }) });
-  // Si faltan por lesiones, se completa con lo que haya.
-  POS.forEach(pos => { let n = xi.filter(i => L.pl[i].pos === pos).length; while (n < FORM[pos]) { const x = ok.filter(p => !usados.has(p.id)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id)[0]; if (!x) break; xi.push(x.id); usados.add(x.id); n++ } });
-  const banco = ok.filter(p => !usados.has(p.id)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id).map(p => p.id);
-  return { xi, banco, les: c.pl.filter(i => L.pl[i].les > 0), sin: c.pl.filter(i => L.pl[i].h && !(L.pl[i].les > 0) && !enCondiciones(L, L.hum[L.pl[i].h])) };
+  const tomar = p => { xi.push(p.id); usados.add(p.id) };
+  const libre = (lista, f) => lista.filter(p => !usados.has(p.id) && (!f || f(p))).sort(orden)[0];
+  const cuenta = pos => xi.filter(i => L.pl[i].pos === pos).length;
+  const dtElige = !!(c.dt && c.xi && dtActivo(L, c));
+  const T = {}; POS.forEach(pos => T[pos] = FORM[pos]);
+  if (dtElige) { // el DT eligió: se respeta a los que entrenaron, y si falta alguien se completa en el mismo puesto
+    const elegidos = c.xi.map(i => L.pl[i]).filter(p => p && p.c === c.id);
+    POS.forEach(pos => T[pos] = elegidos.filter(p => p.pos === pos).length); T.ARQ = 1;
+    if (POS.reduce((a, pos) => a + T[pos], 0) !== 11) POS.forEach(pos => T[pos] = FORM[pos]);
+    elegidos.forEach(p => { if (ok.includes(p) && !usados.has(p.id) && cuenta(p.pos) < T[p.pos]) tomar(p) });
+  } else POS.forEach(pos => ok.filter(p => p.pos === pos).sort(orden).slice(0, FORM[pos]).forEach(tomar));
+  POS.forEach(pos => { while (cuenta(pos) < T[pos]) { const p = libre(ok, x => x.pos === pos) || libre(reserva, x => x.pos === pos); if (!p) break; tomar(p) } });
+  while (xi.length < 11) { const p = libre(ok, x => x.pos !== 'ARQ') || libre(reserva, x => x.pos !== 'ARQ') || libre(ok) || libre(reserva); if (!p) break; tomar(p) }
+  const banco = ok.concat(reserva).filter(p => !usados.has(p.id)).sort(orden).map(p => p.id);
+  return { xi, banco, les: c.pl.filter(i => L.pl[i].les > 0), sin: reserva.map(p => p.id), dt: dtElige ? 1 : 0 };
 }
 function lineas(L, xi) {
   const m = { ARQ: [], DEF: [], MED: [], DEL: [] }; xi.forEach(i => { const p = L.pl[i]; m[p.pos].push(nivelEf(L, p)) });
@@ -607,15 +613,17 @@ function finTemporada(L) {
 }
 
 // ===================== calendario real =====================
-// Primera fecha a las 21:00 de Argentina (00:00 UTC). Devuelve cuántas fechas deberían estar jugadas a esa hora.
-const proxima21 = ms => Math.ceil(ms / DAY) * DAY;
+// Las fechas se juegan a las 22:00 de Argentina (01:00 UTC).
+const HORA_UTC = 1;
+const proximaHora = ms => Math.ceil((ms - HORA_UTC * 36e5) / DAY) * DAY + HORA_UTC * 36e5; // próxima vez que son las 22:00 en Argentina
+// Cuántas fechas deberían estar jugadas a esa hora.
 const debidas = (inicio, ms) => ms < inicio ? 0 : Math.floor((ms - inicio) / DAY) + 1;
 
 const API = {
   VERSION: 2, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
-  activo, proxima, prestigio, salario, humanosEn, proxima21, debidas,
-  TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, PRECIO_CLUB_USD, CAJA_INI, PREMIO_PERSONA,
+  activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
+  TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
   crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Motor = API;

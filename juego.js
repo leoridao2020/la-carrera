@@ -27,7 +27,7 @@ function cargar() { try { const x = JSON.parse(localStorage.getItem(KEY) || 'nul
 function nuevoMundo() {
   const seed = 'local-' + Date.now().toString(36);
   const ligas = {}; M.PAISES.forEach(p => ligas[p.id] = M.crearLiga(seed, p.id));
-  return { v: 2, seed, inicio: M.proxima21(Date.now()), adel: 0, jug: null, dt: null, rol: 'jug', ligas };
+  return { v: 2, seed, inicio: M.proximaHora(Date.now()), adel: 0, jug: null, dt: null, rol: 'jug', ligas };
 }
 const rol = () => G.rol === 'dt' && G.dt ? 'dt' : 'jug';
 const L = () => G.ligas[(rol() === 'dt' ? G.dt : G.jug).pais];
@@ -154,16 +154,16 @@ function vistaCrear() {
   const c = S.crear, otro = c.papel === 'dt' ? G && G.jug : G && G.dt;
   const volver = G && (G.jug || G.dt) ? '<button data-act="cancelarCrear">Volver</button>' : '';
   if (!c.papel) return `<div class="wrap" style="padding-block:24px 40px"><h1>La <span class="acc">Carrera</span></h1>
-    <p class="mut" style="max-width:660px">Un mundo de fútbol latinoamericano con una fecha por día a las 21:00 de Argentina. ¿Cómo querés jugar?</p>
+    <p class="mut" style="max-width:660px">Un mundo de fútbol latinoamericano con una fecha por día a las 22:00 de Argentina. ¿Cómo querés jugar?</p>
     <div class="grid g2" style="margin-top:16px">
      <button class="card pick" data-papel="jug"><span style="font-size:40px">⚽</span><h2>Ser jugador</h2><span class="mut">Entrás gratis en un club de Tercera o Cuarta. Entrenás todos los días para jugar, cobrás tu sueldo y vas subiendo con ofertas de clubes mejores.</span></button>
-     <button class="card pick" data-papel="dt"><span style="font-size:40px">📋</span><h2>Ser DT</h2><span class="mut">Comprás un club de Tercera o Cuarta por US$ ${M.PRECIO_CLUB_USD}. Elegís el equipo, fichás jugadores, manejás la caja y le ponés nombre, escudo y camiseta. A Segunda y Primera se llega ascendiendo.</span></button>
+     <button class="card pick" data-papel="dt"><span style="font-size:40px">📋</span><h2>Ser DT</h2><span class="mut">Comprás un club de Segunda (US$ ${M.PRECIO_USD[1]}), Tercera o Cuarta (US$ ${M.PRECIO_USD[3]}). Elegís el equipo, fichás jugadores, manejás la caja y le ponés nombre, escudo y camiseta. La meta: llegar a Primera.</span></button>
     </div>${volver ? `<div class="row" style="margin-top:14px">${volver}</div>` : ''}</div>`;
   const P = M.ATR[c.pos]; if (!P.find(x => x[0] === c.fuerte)) c.fuerte = P[0][0];
   const opt = (k, arr, cur, lab) => `<div><div class="lab">${lab}</div><div class="opts">${arr.map((n, i) => `<button class="${cur === i ? 'sel' : ''}" data-look="${k}" data-v="${i}">${n}</button>`).join('')}</div></div>`;
   const esJug = c.papel === 'jug';
   return `<div class="wrap" style="padding-block:24px 40px"><h1>${esJug ? 'Creá tu jugador' : 'Creá tu DT'}</h1>
-  <p class="mut" style="max-width:660px">${esJug ? 'Empezás gratis en la <b>Tercera o Cuarta División</b> de tu país con nivel 45. Hay una fecha todos los días: para jugar tenés que entrenar ese mismo día, y si hay jugadores mejores en tu puesto, juegan ellos. Para subir a Segunda y Primera hay que ser muy bueno.' : `Vas a comprar un club de <b>Tercera o Cuarta</b> por <b>US$ ${M.PRECIO_CLUB_USD}</b>. Los clubes de Primera y Segunda no se venden: se llega ascendiendo.`}
+  <p class="mut" style="max-width:660px">${esJug ? 'Empezás gratis en la <b>Tercera o Cuarta División</b> de tu país con nivel 45. Hay una fecha todos los días: para jugar tenés que entrenar ese mismo día, y si hay jugadores mejores en tu puesto, juegan ellos. Segunda, Tercera y Cuarta tienen el mismo nivel; para llegar a Primera hay que ser muy bueno.' : `Vas a comprar un club de <b>Segunda</b> (US$ ${M.PRECIO_USD[1]}) o de <b>Tercera o Cuarta</b> (US$ ${M.PRECIO_USD[3]}). Los de Primera no se venden: la meta es llegar ascendiendo.`}
    ${otro ? `<br>Como ya sos ${c.papel === 'dt' ? 'jugador' : 'DT'} en ${M.PX[otro.pais].n}, tenés que elegir otro país (así nadie se ficha a sí mismo).` : ''}</p>
   <div class="grid g2" style="margin-top:16px">
    <div class="card grid" style="gap:14px">
@@ -189,8 +189,8 @@ function vistaCrear() {
 function estadoTitular(Lg, h) {
   const p = Lg.pl[h.pid], c = Lg.clubs[p.c], hoy = h.hoy && h.hoy.n === M.proxima(Lg);
   if (p.les > 0) return '<span class="chip n">Lesionado</span>';
-  if (!M.enCondiciones(Lg, h)) return `<span class="chip n">Hoy no jugás</span> <span class="mut" style="font-size:14px">Para jugar tenés que entrenar el mismo día. ${hoy ? 'Hoy descansaste, así que esta noche no jugás.' : '¡Entrená antes de las 21:00!'}</span>`;
   const tit = M.alineacion(Lg, c.id).xi.includes(p.id);
+  if (!M.enCondiciones(Lg, h)) return `${tit ? '<span class="chip a">Jugás de suplente de emergencia</span>' : '<span class="chip n">Hoy no jugás</span>'} <span class="mut" style="font-size:14px">Para jugar tenés que entrenar el mismo día${tit ? ': igual vas a jugar porque no hay otro disponible en tu puesto' : ''}. ${hoy ? 'Hoy descansaste.' : '¡Entrená antes de las 22:00!'}</span>`;
   const quien = c.dt ? `Lo decide el DT${M.dtActivo(Lg, c) ? '' : ' (no está entrando: arma el equipo su ayudante)'}.` : 'Lo decide la IA: juegan los mejores de cada puesto que entrenaron hoy.';
   return `${tit ? '<span class="chip y">Vas de titular</span>' : '<span class="chip n">Vas al banco</span>'} <span class="mut" style="font-size:14px">${quien}${!tit && !c.dt ? ' Entrená para superar al titular de tu puesto o esperá ofertas.' : ''}</span>`;
 }
@@ -201,7 +201,7 @@ function vistaInicio(Lg) {
   const ent = h.it.ent ? M.TX[h.it.ent] : null;
   const accion = p.les > 0 ? `<p class="badc">🚑 Estás lesionado: te perdés ${plural(p.les, 'fecha', 'fechas')}. Hoy solo podés descansar.</p><div class="row"><button class="pri" data-act="descansar" ${hoy ? 'disabled' : ''}>Descansar (+${M.recupera(h)} energía)</button><button data-act="comprar" data-id="k1">Kinesiólogo (${fm(2000)})</button></div>`
     : hoy ? `<p class="okc">✅ ${h.hoy.t === 'e' ? `Hoy entrenaste ${esc(M.ATR[h.pos].find(x => x[0] === h.hoy.a)[1].toLowerCase())}: +${dec(h.hoy.g, 2)}.` : `Hoy descansaste: +${h.hoy.g} de energía.`} Mañana podés de nuevo.</p>`
-      : `<p class="mut">Elegí qué entrenar hoy (una vez por día). <b>Si hoy no entrenás, esta noche no jugás.</b> Entrenar gasta ${M.gasto(h)} de energía${ent ? ` · tenés ${esc(ent.n.toLowerCase())}` : ''}${c.dt && c.ob && c.ob.cen ? ` · tu club tiene centro de entrenamiento nivel ${c.ob.cen}` : ''}.</p>
+      : `<p class="mut">Elegí qué entrenar hoy (una vez por día). <b>Si hoy no entrenás, esta noche no jugás</b> (salvo que no haya otro en tu puesto). Entrenar gasta ${M.gasto(h)} de energía${ent ? ` · tenés ${esc(ent.n.toLowerCase())}` : ''}${c.dt && c.ob && c.ob.cen ? ` · tu club tiene centro de entrenamiento nivel ${c.ob.cen}` : ''}.</p>
       <div class="train">${M.ATR[h.pos].map(([k2, n]) => `<button data-act="entrenar" data-atr="${k2}">${n}<small>+${dec(M.ganancia(h, k2, Lg), 2)}</small></button>`).join('')}
       <button data-act="descansar">Descansar<small>+${M.recupera(h)} de energía · hoy no jugás</small></button></div>
       ${h.en < 35 ? '<p class="badc" style="margin-top:8px">Estás muy cansado: entrenar rinde la mitad. Podés descansar, pero esta noche no jugarías. Los masajes y el nutricionista ayudan.</p>' : ''}`;
@@ -219,7 +219,7 @@ function vistaInicio(Lg) {
   <div class="grid" style="align-content:start">
    <div class="card"><h3>Hoy</h3>${accion}</div>
    <div class="card"><h3>Próximo partido</h3>${prox ? `<p>${clubTxt(Lg, prox[0])} <span class="mut">vs</span> ${clubTxt(Lg, prox[1])}</p>
-    <p class="mut">Fecha ${k} de ${M.NFECHAS} · a las 21:00 (Argentina) · faltan <b data-cd>${dur(horaFecha(nx) - Date.now())}</b></p><p>${estadoTitular(Lg, h)}</p>` : '<p class="mut">Se está armando la nueva temporada.</p>'}</div>
+    <p class="mut">Fecha ${k} de ${M.NFECHAS} · a las 22:00 (Argentina) · faltan <b data-cd>${dur(horaFecha(nx) - Date.now())}</b></p><p>${estadoTitular(Lg, h)}</p>` : '<p class="mut">Se está armando la nueva temporada.</p>'}</div>
   </div></div>
   ${ofs || libre ? `<div class="grid g2" style="margin-top:16px">${ofs}${libre}</div>` : ''}
   <div class="grid g2" style="margin-top:16px">
@@ -231,7 +231,7 @@ function vistaInicio(Lg) {
 }
 
 function vistaVivo(Lg) {
-  const u = Lg.ult; if (!u) return `<div class="card"><h3>Partido</h3><p class="mut">Todavía no se jugó ninguna fecha. La próxima es a las 21:00 (Argentina). Si querés probar ya, andá a ⚙️ y tocá “Jugar la próxima fecha ahora”.</p></div>`;
+  const u = Lg.ult; if (!u) return `<div class="card"><h3>Partido</h3><p class="mut">Todavía no se jugó ninguna fecha. La próxima es a las 22:00 (Argentina). Si querés probar ya, andá a ⚙️ y tocá “Jugar la próxima fecha ahora”.</p></div>`;
   const live = enVivo(Lg), min = live || 999, h = rol() === 'jug' ? yo() : null, pid = h ? h.pid : -1;
   const cid = h ? Lg.pl[pid].c : (miClubDT() ? miClubDT().id : -1);
   const m = u.partidos.find(x => x.xi[0].includes(pid) || x.xi[1].includes(pid)) || u.partidos.find(x => x.h === cid || x.a === cid) || u.partidos.find(x => x.d === 0);
@@ -328,14 +328,14 @@ function vistaCarrera(Lg) {
 
 // ===================== DT =====================
 function vistaComprar(Lg, D, actual) {
-  const dv = M.DIV_INICIO.includes(S.clubDv) ? S.clubDv : M.DIV_INICIO[M.DIV_INICIO.length - 1];
+  const dv = M.DIV_COMPRA.includes(S.clubDv) ? S.clubDv : M.DIV_COMPRA[M.DIV_COMPRA.length - 1], precio = M.PRECIO_USD[dv];
   const lista = Lg.clubs.filter(c => c.dv === dv && !c.dt).map(c => ({ c, avg: c.pl.reduce((s, i) => s + Lg.pl[i].ov, 0) / c.pl.length })).sort((a, b) => b.avg - a.avg);
   return `<div class="card"><h3>${actual ? 'Cambiar de club' : 'Comprá tu club'}</h3>
-   <p class="mut">Cada club cuesta <b class="acc">US$ ${M.PRECIO_CLUB_USD}</b> (plata real, se paga una sola vez). Solo se venden clubes de ${M.DIV_INICIO.map(d => M.DIVS[d]).join(' y ')} que no tengan DT: a Segunda y Primera se llega ascendiendo. El club viene con ${fm(M.CAJA_INI[dv])} en la caja.${actual ? ` <b>Si comprás otro, dejás ${esc(actual.n)}</b> y vuelve a la IA.` : ''}</p>
+   <p class="mut">Los clubes se pagan con plata real, una sola vez: <b class="acc">Segunda US$ ${M.PRECIO_USD[1]}</b> · <b class="acc">Tercera y Cuarta US$ ${M.PRECIO_USD[3]}</b>. Los de Primera no se venden: la meta es llegar ascendiendo (y si tu club llega, lo seguís manejando). Si un club de Primera baja a Segunda, ya se puede comprar. Este club viene con ${fm(M.CAJA_INI[dv])} en la caja.${actual ? ` <b>Si comprás otro, dejás ${esc(actual.n)}</b> y vuelve a la IA.` : ''}</p>
    <p class="chip a" style="margin:4px 0 10px">Modo local: el pago es de mentira. Online se va a pagar con Mercado Pago.</p>
-   <div class="opts" style="margin:10px 0">${M.DIV_INICIO.map(i => `<button class="${dv === i ? 'sel' : ''}" data-cdv="${i}">${M.DIVS[i]}</button>`).join('')}</div>
+   <div class="opts" style="margin:10px 0">${M.DIV_COMPRA.map(i => `<button class="${dv === i ? 'sel' : ''}" data-cdv="${i}">${M.DIVS[i]} · US$ ${M.PRECIO_USD[i]}</button>`).join('')}</div>
    <div class="scroll"><table><tr><th>Club</th><th class="n">Nivel medio</th><th class="n">Sueldos por fecha</th><th class="n">Personas</th><th></th></tr>
-   ${lista.map(({ c, avg }) => `<tr><td>${clubTxt(Lg, c.id)}</td><td class="n">${dec(avg)}</td><td class="n">${fm(M.planilla(Lg, c))}</td><td class="n">${M.humanosEn(Lg, c.id)}</td><td><button class="sm pri" data-act="comprarClub" data-cid="${c.id}">Comprar · US$ ${M.PRECIO_CLUB_USD}</button></td></tr>`).join('')}</table></div></div>`;
+   ${lista.map(({ c, avg }) => `<tr><td>${clubTxt(Lg, c.id)}</td><td class="n">${dec(avg)}</td><td class="n">${fm(M.planilla(Lg, c))}</td><td class="n">${M.humanosEn(Lg, c.id)}</td><td><button class="sm pri" data-act="comprarClub" data-cid="${c.id}">Comprar · US$ ${precio}</button></td></tr>`).join('') || '<tr><td class="mut">No hay clubes sin dueño en esta división.</td></tr>'}</table></div></div>`;
 }
 function vistaDTClub(Lg) {
   const D = dt(), c = miClubDT();
@@ -377,7 +377,7 @@ function vistaEquipo(Lg) {
   const fila = x => { const no = x.les > 0 || (x.h && !M.enCondiciones(Lg, Lg.hum[x.h])); return `<tr class="${sel.has(x.id) ? 'me' : ''}"><td><label class="ck"><input type="checkbox" data-sel="${x.id}" ${sel.has(x.id) ? 'checked' : ''}> ${esc(x.n)}${x.h ? ' 👤' : ''}</label></td><td>${x.pos}</td><td class="n">${x.ov}</td><td class="n">${fm(x.h ? Lg.hum[x.h].sueldo : M.salAI(Lg, x.ov))}</td><td>${no ? estadoJug(Lg, x, al) : al.xi.includes(x.id) ? '<span class="chip y">Juega</span>' : ''}</td></tr>` };
   const cnt = M.POS.map(p => S.xiSel.filter(i => Lg.pl[i].pos === p).length);
   return `<div class="grid g2"><div class="card"><h3>Así sale tu equipo</h3>${cancha(Lg, al.xi, -1)}
-   <p class="mut" style="font-size:14px;margin-top:10px">${c.xi ? 'Lo elegiste vos.' : 'Lo arma tu ayudante: los mejores de cada puesto (4-3-3).'} Las personas que hoy no entrenaron y los lesionados no pueden jugar: si elegiste a alguno, lo reemplaza el mejor disponible.</p>
+   <p class="mut" style="font-size:14px;margin-top:10px">${c.xi ? 'Lo elegiste vos.' : 'Lo arma tu ayudante: los mejores de cada puesto (4-3-3).'} Los lesionados no juegan. Las personas que hoy no entrenaron solo juegan si no queda nadie más en su puesto. Si elegiste a alguno que no puede, lo reemplaza el mejor disponible de ese puesto.</p>
    <h3 style="margin-top:14px">Táctica</h3><div class="opts">${Object.entries(M.TACS).map(([k, n]) => `<button class="${(c.tac || 'equ') === k ? 'sel' : ''}" data-act="tactica" data-tac="${k}">${n}</button>`).join('')}</div>
    <p class="mut" style="font-size:14px;margin-top:8px">Ofensiva: hacés más goles pero te hacen más. Defensiva: al revés.</p></div>
   <div class="card"><h3>Elegí los 11 titulares</h3>
@@ -432,7 +432,7 @@ function vistaDTCarrera(Lg) {
 function vistaAjustes(Lg) {
   const bots = Object.values(Lg.hum).filter(x => x.bot).length;
   return `<div class="grid g2"><div class="card"><h3>Modo prueba</h3>
-   <p class="mut">En el juego de verdad hay una fecha por día a las 21:00 (Argentina). Para probar, podés adelantar fechas. El partido en vivo de la fecha adelantada dura 36 segundos en vez de 9 minutos. Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo.</p>
+   <p class="mut">En el juego de verdad hay una fecha por día a las 22:00 (Argentina). Para probar, podés adelantar fechas. El partido en vivo de la fecha adelantada dura 36 segundos en vez de 9 minutos. Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo.</p>
    <div class="row"><button class="pri" data-act="adelantar" data-n="1">Jugar la próxima fecha ahora</button><button data-act="adelantar" data-n="5">Jugar 5 fechas</button><button data-act="adelantar" data-n="19">Jugar media temporada</button></div>
    <p class="mut" style="margin-top:14px">Jugadores de prueba: simulan otras personas que entran y entrenan casi todos los días (van al club que más personas tiene). En ${M.PX[Lg.co].n} hay ${bots}.</p>
    <div class="row"><button data-act="bots">Agregar 5 jugadores de prueba en ${M.PX[Lg.co].n}</button></div></div>
@@ -469,7 +469,7 @@ function crear() {
   if (c.papel === 'jug') {
     const r = M.crearJugador(Lg, uid, { nombre: c.nombre, pos: c.pos, fuerte: c.fuerte, look: c.look, dorsal: c.dorsal });
     if (r.err) { toast(r.err, 1); return }
-    G.jug = { uid, pais: c.pais }; G.rol = 'jug'; S.view = 'inicio'; toast(`¡Firmaste con ${Lg.clubs[r.club].n}! Tu primera fecha es a las 21:00. Acordate de entrenar todos los días.`);
+    G.jug = { uid, pais: c.pais }; G.rol = 'jug'; S.view = 'inicio'; toast(`¡Firmaste con ${Lg.clubs[r.club].n}! Tu primera fecha es a las 22:00. Acordate de entrenar todos los días.`);
   } else {
     const r = M.crearDT(Lg, uid, { nombre: c.nombre, look: c.look });
     if (r.err) { toast(r.err, 1); return }
@@ -506,7 +506,7 @@ document.addEventListener('click', ev => {
   if (a === 'aceptar') { if (confirm('¿Seguro que querés aceptar esta oferta? Te vas de tu club.')) hacer({ t: 'aceptar', id: b.dataset.id }); return }
   if (a === 'rechazar') return hacer({ t: 'rechazar', id: b.dataset.id });
   if (a === 'irme') { if (confirm('¿Te vas gratis a otro club de tu división?')) hacer({ t: 'irme' }); return }
-  if (a === 'comprarClub') { const c = LD().clubs[+b.dataset.cid], act = miClubDT(); if (confirm(`Pago de prueba: comprar ${c.n} por US$ ${M.PRECIO_CLUB_USD}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nEn el modo local no se cobra nada. Online, acá se abre Mercado Pago.`)) { S.edit = null; S.xiSel = null; hacerDT({ t: 'comprarClub', cid: c.id, pago: 'prueba-' + Date.now().toString(36) }) } return }
+  if (a === 'comprarClub') { const c = LD().clubs[+b.dataset.cid], act = miClubDT(); if (confirm(`Pago de prueba: comprar ${c.n} por US$ ${M.PRECIO_USD[c.dv]}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nEn el modo local no se cobra nada. Online, acá se abre Mercado Pago.`)) { S.edit = null; S.xiSel = null; hacerDT({ t: 'comprarClub', cid: c.id, pago: 'prueba-' + Date.now().toString(36) }) } return }
   if (a === 'dejarClub') { if (confirm('¿Seguro que querés dejar tu club? No se devuelve lo que pagaste.')) { S.edit = null; hacerDT({ t: 'dejarClub' }) } return }
   if (a === 'obra') return hacerDT({ t: 'obra', k: b.dataset.k });
   if (a === 'guardarClub') { leerEdit(); const e = S.edit, c = miClubDT(); const q = { sh: e.sh, c1: e.c1, c2: e.c2, cam: e.cam, esc: e.esc }; if (e.n !== c.n) q.n = e.n; const r = hacerDT({ t: 'editar', ...q }); if (r.ok) { S.edit = null; render() } return }

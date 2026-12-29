@@ -8,9 +8,10 @@ ok(M.crearDT(L, 'dt1', { nombre: 'Profe Uno' }));
 ok(M.crearDT(L, 'dt2', { nombre: 'Profe Dos' }));
 const D = L.dts.dt1;
 console.log('Primera:', M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.divs[0][0], pago: 'p0' }).err);
+console.log('Segunda se puede:', !M.accionDT(L, 'dt2', { t: 'comprarClub', cid: L.divs[1][0], pago: 'seg' }).err, '(US$', M.PRECIO_USD[1] + ')');
 console.log('sin pago:', M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.divs[3][0] }).err);
 const club = L.clubs[ok(M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.divs[3][0], pago: 'pago-1' })) && D.club];
-ok(M.accionDT(L, 'dt2', { t: 'comprarClub', cid: L.divs[3][1], pago: 'pago-2' }));
+ok(M.accionDT(L, 'dt2', { t: 'comprarClub', cid: L.divs[3][1], pago: 'pago-2' })); // deja el de Segunda
 console.log('pago repetido:', M.accionDT(L, 'dt1', { t: 'comprarClub', cid: L.divs[2][5], pago: 'pago-1' }).err);
 console.log('compró', club.n, M.DIVS[club.dv], 'caja', club.caja, 'sueldos', M.planilla(L, club));
 console.log('nombre real:', M.accionDT(L, 'dt1', { t: 'editar', n: 'Club Atlético Boca Juniors' }).err);
