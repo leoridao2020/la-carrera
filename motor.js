@@ -72,7 +72,7 @@ const ATR = {
   DEL: [['tir', 'Tiro'], ['dfn', 'Definición'], ['vel', 'Velocidad'], ['tec', 'Técnica'], ['cab', 'Cabezazo']]
 };
 // Nivel medio de los jugadores de la IA por división, y sueldo base (por fecha) para un jugador de ese nivel.
-const MEDIA = [70, 58, 46];
+const MEDIA = [70, 58, 43];
 const BASE = [15000, 4000, 1000];
 const NIVEL_INICIAL = 45;
 
@@ -110,7 +110,7 @@ const mediaClub = (L, c) => MEDIA[c.dv] * PX[L.co].cf + c.q;
 function crearLiga(seed, co) {
   const P = PX[co]; if (!P) throw new Error('país');
   const r = rng(seed, 'liga', co);
-  const L = { v: 1, co, seed: String(seed), temp: 1, f: 0, total: 0, clubs: [], pl: [], divs: [], res: [], hum: {}, ult: null, news: [], camp: [] };
+  const L = { v: 2, co, seed: String(seed), temp: 1, f: 0, total: 0, clubs: [], pl: [], divs: [], res: [], hum: {}, dts: {}, ult: null, news: [], camp: [] };
   const lugares = shuf(LUG[P.lg].slice(), r), used = new Set(), shorts = new Set();
   for (let i = 0; i < NCLUB * DIVS.length; i++) {
     const lug = lugares[i % lugares.length]; let n, t = 0;
@@ -121,7 +121,7 @@ function crearLiga(seed, co) {
     while (shorts.has(sh) && k < 20) { sh = (base.join('').slice(0, 2) + String.fromCharCode(65 + Math.floor(r() * 26))).toUpperCase(); k++ }
     shorts.add(sh);
     const dv = Math.floor(i / NCLUB), col = pick(COL, r);
-    L.clubs.push({ id: i, n, sh, dv, c1: col[0], c2: col[1], q: Math.round((r() - .5) * 8), pl: [] });
+    L.clubs.push({ id: i, n, sh, dv, c1: col[0], c2: col[1], q: Math.round((r() - .5) * 8), pl: [], dt: null, caja: CAJA_INI[dv], cam: 0, esc: { f: 0, d: 0, s: 0 } });
   }
   for (let d = 0; d < DIVS.length; d++) { L.divs.push(L.clubs.filter(c => c.dv === d).map(c => c.id)); L.res.push([]) }
   L.clubs.forEach(c => { const m = mediaClub(L, c); POS.forEach(pos => { for (let i = 0; i < PLANTEL[pos]; i++) mkAI(L, r, c.id, pos, m) }) });
@@ -130,14 +130,16 @@ function crearLiga(seed, co) {
 
 // ===================== personas (jugadores reales) =====================
 const proxima = L => L.total + 1; // número de la próxima fecha a jugarse
-const activo = (L, h) => h.ult >= L.total; // hizo algo para la próxima fecha o para la anterior
+const activo = (L, h) => h.ult >= L.total; // entró al juego para la próxima fecha o para la anterior
+const enCondiciones = (L, h) => (h.ue ?? -1) >= L.total; // entrenó para la próxima fecha o para la anterior
 const nivel = h => { const v = Object.values(h.atr); return v.reduce((a, b) => a + b, 0) / v.length };
 const bonBot = h => h.it.bot ? TX[h.it.bot].bon : 0;
 const nivelEf = (L, p) => { if (!p.h) return p.ov; const h = L.hum[p.h]; return nivel(h) + bonBot(h) - (h.en < 30 ? 3 : 0) };
 const sync = (L, h) => { L.pl[h.pid].ov = Math.round(nivel(h) + bonBot(h)) };
 const prestigio = h => (h.it.pre || []).reduce((s, id) => s + TX[id].pr, 0) + (h.tit || 0) * 15;
 function salario(L, dv, nv) { return Math.max(100, Math.round(BASE[dv] * PX[L.co].cf * cl(1 + (nv - MEDIA[dv]) / 25, .6, 2.5) / 50) * 50) }
-const ganancia = (h, a) => { const v = h.atr[a]; let g = 2.2 * ((99 - v) / 54) ** 2; const e = h.it.ent ? TX[h.it.ent].mul : 1; g *= e; if (h.en < 35) g *= .5; return r2(Math.min(g, 99 - v)) };
+const ganancia = (h, a, L) => { const v = h.atr[a]; let g = 2.2 * ((99 - v) / 54) ** 2; const e = h.it.ent ? TX[h.it.ent].mul : 1; g *= e; if (h.en < 35) g *= .5;
+  if (L) { const c = L.clubs[L.pl[h.pid].c]; if (c && c.dt && c.ob && c.ob.cen) g *= 1 + .1 * c.ob.cen } return r2(Math.min(g, 99 - v)) };
 const gasto = h => h.it.nut === 'n2' ? 9 : h.it.nut === 'n1' ? 12 : 18;
 const recupera = h => h.it.nut === 'n2' ? 45 : h.it.nut === 'n1' ? 40 : 30;
 function noticia(L, txt, uid) { L.news.unshift({ n: L.total, t: txt, u: uid || null }); if (L.news.length > 80) L.news.length = 80 }
@@ -156,7 +158,7 @@ function crearJugador(L, uid, d) {
   const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
   const h = {
     uid, nombre, pos: d.pos, dorsal: cl(Math.floor(+d.dorsal || 10), 1, 99), look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) },
-    atr, en: 100, plata: 1000, sueldo: 0, it: { pre: [] }, ult: proxima(L), hoy: null, mas: 0, est: { pj: 0, g: 0, as: 0, cal: 0, fig: 0 }, hist: [], ofertas: [], tit: 0, alta: L.total, bot: !!d.bot
+    atr, en: 100, plata: 1000, sueldo: 0, it: { pre: [] }, ult: proxima(L), ue: proxima(L), contrato: { hasta: L.temp }, banco: 0, libre: 0, hoy: null, mas: 0, est: { pj: 0, g: 0, as: 0, cal: 0, fig: 0 }, hist: [], ofertas: [], tit: 0, alta: L.total, bot: !!d.bot
   };
   // El juego elige el club: de la última división, el que ya tenga más personas y todavía tenga lugar de titular en esa posición.
   const dv = DIVS.length - 1, r = rng(L.seed, 'alta', uid);
@@ -185,8 +187,8 @@ function accion(L, uid, a) {
     if (hecho) return { err: 'Ya hiciste tu actividad de hoy. Mañana podés de nuevo.' };
     if (p.les > 0) return { err: 'Estás lesionado: hoy solo podés descansar o ir al kinesiólogo.' };
     if (h.atr[a.atr] == null) return { err: 'Ese atributo no es de tu posición.' };
-    const g = ganancia(h, a.atr); h.atr[a.atr] = r2(h.atr[a.atr] + g); h.en = Math.max(0, h.en - gasto(h));
-    h.ult = nx; h.hoy = { n: nx, t: 'e', a: a.atr, g }; sync(L, h);
+    const g = ganancia(h, a.atr, L); h.atr[a.atr] = r2(h.atr[a.atr] + g); h.en = Math.max(0, h.en - gasto(h));
+    h.ult = nx; h.ue = nx; h.hoy = { n: nx, t: 'e', a: a.atr, g }; sync(L, h);
     const nom = ATR[h.pos].find(x => x[0] === a.atr)[1];
     return { ok: 1, msg: `Entrenaste ${nom.toLowerCase()}: +${g.toFixed(2).replace('.', ',')}.` };
   }
@@ -211,34 +213,225 @@ function accion(L, uid, a) {
     if (t === 'rechazar') { h.ofertas = h.ofertas.filter(x => x !== o); return { ok: 1, msg: 'Rechazaste la oferta.' } }
     return transferir(L, h, o);
   }
+  if (t === 'irme') {
+    if (!h.libre) return { err: `Solo te podés ir gratis si estuviste ${BANCO_MAX} fechas seguidas en el banco.` };
+    const vieja = L.clubs[p.c], r = rng(L.seed, 'irme', uid, L.total);
+    const cands = L.divs[vieja.dv].filter(id => id !== vieja.id && !L.clubs[id].dt).map(cid => ({ cid, hp: humanosEn(L, cid, p.pos), ht: humanosEn(L, cid), z: r() }));
+    const lib = cands.filter(x => x.hp < FORM[p.pos]), lista = (lib.length ? lib : cands).sort((a, b) => b.ht - a.ht || a.hp - b.hp || a.z - b.z);
+    if (!lista.length) return { err: 'No hay clubes con lugar.' };
+    return transferir(L, h, { c: lista[0].cid, s: h.sueldo, hasta: nx, anios: 1, libre: 1 });
+  }
   return { err: 'Acción desconocida.' };
 }
 
 function transferir(L, h, o) {
   const p = L.pl[h.pid], vieja = L.clubs[p.c], nueva = L.clubs[o.c];
   if (o.hasta < proxima(L)) return { err: 'La oferta se venció.' };
-  const ai = nueva.pl.map(i => L.pl[i]).filter(x => !x.h && x.pos === p.pos).sort((a, b) => a.ov - b.ov || a.id - b.id)[0];
-  // Cambio: el jugador de la IA más flojo del club nuevo pasa a ocupar el lugar que deja la persona.
-  vieja.pl = vieja.pl.filter(i => i !== p.id);
-  if (ai) { nueva.pl = nueva.pl.filter(i => i !== ai.id); ai.c = vieja.id; vieja.pl.push(ai.id) }
+  if (nueva.id === vieja.id) return { err: 'Ya jugás ahí.' };
+  const vigente = vieja.dt && contratoVigente(L, h) && !h.libre && !o.libre, cla = vigente ? clausula(h) : 0;
+  if (o.dt) {
+    if (nueva.dt !== o.dt) return { err: 'Ese club cambió de dueño: la oferta ya no vale.' };
+    if (nueva.pl.length >= PL_MAX) return { err: 'Ese club ya no tiene lugar en el plantel.' };
+    if (nueva.caja < cla) return { err: 'Ese club ya no tiene plata para pagar tu cláusula.' };
+    nueva.caja -= cla;
+  }
+  if (cla) vieja.caja += cla; // si te lleva un club de la IA, la cláusula la pone la IA
+  vieja.pl = vieja.pl.filter(i => i !== p.id); if (vieja.xi) vieja.xi = vieja.xi.filter(i => i !== p.id);
+  let llega = null;
+  if (!nueva.dt) { // el jugador de la IA más flojo de ese puesto deja el club nuevo
+    const ai = nueva.pl.map(i => L.pl[i]).filter(x => !x.h && x.pos === p.pos).sort((a, b) => a.ov - b.ov || a.id - b.id)[0];
+    if (ai) { nueva.pl = nueva.pl.filter(i => i !== ai.id); if (!vieja.dt) { ai.c = vieja.id; vieja.pl.push(ai.id); llega = ai } else ai.c = -1 }
+  }
+  if (!vieja.dt && !llega) reemplazoIA(L, vieja, p.pos);
   nueva.pl.push(p.id); p.c = nueva.id;
-  h.sueldo = o.s; h.ofertas = [];
-  h.hist.push({ n: L.total, temp: L.temp, t: `Pasó de ${vieja.n} a ${nueva.n} (${DIVS[nueva.dv]}).` });
+  h.sueldo = o.s; h.ofertas = []; h.contrato = { hasta: L.temp + (o.anios || 1) - 1 }; h.libre = 0; h.banco = 0;
+  h.hist.push({ n: L.total, temp: L.temp, t: `Pasó de ${vieja.n} a ${nueva.n} (${DIVS[nueva.dv]})${o.libre ? ' con el pase libre' : ''}${cla ? `, con una cláusula de ${cla}` : ''}.` });
   noticia(L, `Pase: ${h.nombre} deja ${vieja.n} y firma con ${nueva.n}.`, h.uid);
+  if (o.dt) noticia(L, `${h.nombre} aceptó tu oferta y ya es jugador de ${nueva.n}.`, o.dt);
+  if (vieja.dt) noticia(L, `${h.nombre} se fue de ${vieja.n} a ${nueva.n}${cla ? ` (la caja cobró la cláusula de ${cla})` : ''}.`, vieja.dt);
   return { ok: 1, msg: `¡Firmaste con ${nueva.n}! Nuevo sueldo: ${o.s} por fecha.` };
 }
 
+// ===================== DT (dueños de club) =====================
+// El DT compra un club con su plata. La caja del club paga los sueldos y las obras; el DT cobra un sueldo de la caja.
+const TACS = { def: 'Defensiva', equ: 'Equilibrada', ofe: 'Ofensiva' };
+const TM = { def: [.85, .82], equ: [1, 1], ofe: [1.15, 1.12] }; // [mis goles, goles del rival]
+const VALOR_BASE = [3000000, 600000, 100000], CAJA_INI = [800000, 150000, 30000];
+const SPONSOR = [150000, 36000, 9000], ENTRADA = [180000, 45000, 12000], PREMIO_V = [40000, 10000, 3000];
+const SUELDO_DT = [20000, 5000, 1200], PREMIO_DT_PERSONA = [2000, 500, 150], PREMIO_CAMP = [500000, 100000, 25000], PREMIO_ASC = 50000;
+const DT_PLATA = 150000, PL_MIN = 14, PL_MAX = 25, ROJO_MAX = 5, BANCO_MAX = 3;
+const OBRAS = {
+  cen: { n: 'Centro de entrenamiento', d: '+10% de entrenamiento por nivel para tus jugadores', p: [50000, 250000, 1000000] },
+  med: { n: 'Cuerpo médico', d: '−20% de lesiones por nivel', p: [40000, 200000, 800000] },
+  est: { n: 'Estadio', d: '+25% de plata de entradas por nivel', p: [60000, 300000, 1200000] }
+};
+const CAMISETAS = ['Lisa', 'Rayas verticales', 'Banda diagonal', 'Mitad y mitad', 'Franja horizontal'];
+const ESC_FORMAS = ['Escudo', 'Círculo', 'Rombo'], ESC_DIS = ['Liso', 'Franja vertical', 'Banda', 'Mitad'], ESC_SIM = ['Ninguno', 'Estrella', 'Pelota', 'Sol', 'Rayo', 'Corona'];
+// Nombres de clubes reales (y malas palabras) que no se pueden usar al renombrar un club.
+const PROHIBIDOS = ['river', 'river plate', 'boca', 'boca juniors', 'racing', 'racing club', 'independiente', 'san lorenzo', 'huracan', 'velez', 'velez sarsfield', 'estudiantes', 'gimnasia', 'newells', 'newell s', 'rosario central', 'talleres', 'belgrano', 'lanus', 'banfield', 'colon', 'union santa fe', 'argentinos juniors', 'tigre', 'platense', 'godoy cruz',
+  'penarol', 'nacional', 'defensor sporting', 'danubio', 'wanderers', 'colo colo', 'universidad de chile', 'u de chile', 'universidad catolica', 'cobreloa', 'olimpia', 'cerro porteno', 'libertad', 'guarani',
+  'flamengo', 'fluminense', 'corinthians', 'palmeiras', 'santos', 'sao paulo', 'gremio', 'internacional', 'cruzeiro', 'vasco', 'vasco da gama', 'botafogo', 'atletico mineiro', 'bahia',
+  'america', 'chivas', 'guadalajara', 'cruz azul', 'pumas', 'tigres', 'monterrey', 'rayados', 'toluca', 'pachuca', 'millonarios', 'atletico nacional', 'junior', 'deportivo cali', 'america de cali', 'independiente santa fe',
+  'barcelona', 'emelec', 'liga de quito', 'ldu', 'alianza lima', 'alianza', 'sporting cristal', 'universitario', 'bolivar', 'the strongest', 'caracas', 'deportivo tachira',
+  'real madrid', 'madrid', 'juventus', 'milan', 'inter', 'chelsea', 'arsenal', 'liverpool', 'manchester', 'bayern', 'psg', 'paris saint germain', 'ajax', 'benfica', 'porto',
+];
+// Malas palabras: se bloquean también con plurales o terminaciones (puto, putos, putazo…).
+const MALAS = ['puto', 'puta', 'mierda', 'concha', 'pija', 'verga', 'culo', 'forro', 'pelotudo', 'boludo', 'carajo', 'chupala', 'nazi', 'hitler', 'cagon', 'maricon', 'trolo', 'pendejo', 'chinga', 'cabron', 'joder', 'caralho', 'porra', 'buceta', 'merda', 'viado'];
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+function nombreValido(L, n, cid) {
+  n = String(n || '').trim().replace(/\s+/g, ' ');
+  if (n.length < 4 || n.length > 30) return 'El nombre tiene que tener entre 4 y 30 letras.';
+  if (!/^[\p{L}0-9 .'-]+$/u.test(n)) return 'Usá solo letras, números y espacios.';
+  const x = ' ' + norm(n) + ' ';
+  if (PROHIBIDOS.some(w => x.includes(' ' + w + ' ')) || x.trim().split(' ').some(w => MALAS.some(m => w.startsWith(m)))) return 'Ese nombre se parece a un club real o no está permitido. Probá con otro inventado.';
+  if (L.clubs.some(c => c.id !== cid && norm(c.n) === norm(n))) return 'Ya hay un club con ese nombre.';
+  return null;
+}
+const salAI = (L, ov) => Math.max(100, Math.round(1000 * PX[L.co].cf * Math.exp((ov - 46) / 9.5) / 50) * 50);
+const valorJug = (L, ov) => salAI(L, ov) * 25;
+const sueldoDe = (L, p) => p.h ? L.hum[p.h].sueldo : salAI(L, p.ov);
+const planilla = (L, c) => c.pl.reduce((s, i) => s + sueldoDe(L, L.pl[i]), 0);
+const invertido = c => Object.keys(OBRAS).reduce((s, k) => s + OBRAS[k].p.slice(0, (c.ob && c.ob[k]) || 0).reduce((a, b) => a + b, 0), 0);
+function valorClub(L, c) {
+  const avg = c.pl.reduce((s, i) => s + L.pl[i].ov, 0) / (c.pl.length || 1);
+  return Math.max(20000, Math.round((VALOR_BASE[c.dv] * PX[L.co].cf * cl(1 + (avg - MEDIA[c.dv]) / 15, .5, 2) + invertido(c) * .6 + (c.caja ?? CAJA_INI[c.dv])) / 1000) * 1000);
+}
+const mercadoAbierto = L => L.f < 6 || (L.f >= MITAD && L.f < MITAD + 6);
+const dtActivo = (L, c) => !!(c.dt && L.dts[c.dt] && L.dts[c.dt].ult >= L.total - 6);
+const clausula = h => h.sueldo * 40;
+const contratoVigente = (L, h) => !!(h.contrato && h.contrato.hasta >= L.temp);
+function reemplazoIA(L, c, pos) { mkAI(L, rng(L.seed, 'rep', L.total, c.id, L.pl.length), c.id, pos, mediaClub(L, c)) }
+function soltarClub(L, D, c, txt) { c.dt = null; c.xi = null; D.club = null; D.hist.push({ n: L.total, temp: L.temp, t: txt }); noticia(L, `${D.nombre}: ${txt}`, D.uid) }
+
+function crearDT(L, uid, d) {
+  L.dts = L.dts || {};
+  if (L.dts[uid]) return { err: 'Ya sos DT en este país.' };
+  const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+  if (nombre.length < 3) return { err: 'Poné un nombre de al menos 3 letras.' };
+  const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
+  L.dts[uid] = { uid, nombre, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) }, plata: DT_PLATA, club: null, hist: [], tit: 0, ult: proxima(L), alta: L.total, bot: !!d.bot };
+  L.dts[uid].hist.push({ n: L.total, temp: L.temp, t: 'Empezó su carrera de DT.' });
+  return { ok: 1 };
+}
+
+function accionDT(L, uid, a) {
+  const D = L.dts && L.dts[uid]; if (!D) return { err: 'No sos DT.' };
+  const t = a && a.t, c = D.club != null ? L.clubs[D.club] : null, nx = proxima(L);
+  D.ult = nx;
+  if (t === 'ping') return { ok: 1 }; // solo marca que el DT entró
+  if (t === 'comprarClub') {
+    const nc = L.clubs[a.cid]; if (!nc) return { err: 'Ese club no existe.' };
+    if (nc.dt) return { err: 'Ese club ya tiene dueño.' };
+    const venta = c ? Math.round(valorClub(L, c) * .8) : 0, precio = valorClub(L, nc);
+    if (D.plata + venta < precio) return { err: `No te alcanza: el club vale ${precio} y tenés ${D.plata + venta}${c ? ' (contando la venta de tu club)' : ''}.` };
+    if (c) soltarClub(L, D, c, `Vendió ${c.n} por ${venta}.`);
+    D.plata += venta - precio;
+    nc.dt = uid; nc.caja = nc.caja ?? CAJA_INI[nc.dv]; nc.xi = null; nc.tac = 'equ'; nc.rojo = 0; nc.ob = nc.ob || { cen: 0, med: 0, est: 0 }; nc.cn = null;
+    D.club = nc.id; D.hist.push({ n: L.total, temp: L.temp, t: `Compró ${nc.n} (${DIVS[nc.dv]}) por ${precio}.` });
+    noticia(L, `${D.nombre} compró ${nc.n} y es el nuevo DT.`, uid);
+    return { ok: 1, msg: `¡Compraste ${nc.n}! Ahora podés cambiarle el nombre, el escudo y la camiseta.` };
+  }
+  if (!c) return { err: 'Primero tenés que comprar un club.' };
+  if (t === 'venderClub') { const v = Math.round(valorClub(L, c) * .8); soltarClub(L, D, c, `Vendió ${c.n} por ${v}.`); D.plata += v; return { ok: 1, msg: `Vendiste el club por ${v}.` } }
+  if (t === 'alinear') {
+    const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i));
+    if (xi.length !== 11) return { err: 'Elegí 11 titulares.' };
+    if (xi.filter(i => L.pl[i].pos === 'ARQ').length !== 1) return { err: 'Tiene que haber un solo arquero.' };
+    c.xi = xi; if (TACS[a.tac]) c.tac = a.tac; return { ok: 1, msg: 'Guardaste el equipo.' };
+  }
+  if (t === 'tactica') { if (!TACS[a.tac]) return { err: 'Táctica desconocida.' }; c.tac = a.tac; return { ok: 1, msg: `Táctica: ${TACS[a.tac].toLowerCase()}.` } }
+  if (t === 'auto') { c.xi = null; return { ok: 1, msg: 'Ahora el equipo lo arma tu ayudante: los mejores de cada puesto, con las personas activas primero.' } }
+  if (t === 'obra') {
+    const O = OBRAS[a.k]; if (!O) return { err: 'Esa obra no existe.' }; const lv = c.ob[a.k] || 0;
+    if (lv >= 3) return { err: 'Ya está al máximo.' }; const p = O.p[lv];
+    if (c.caja < p) return { err: 'No hay plata suficiente en la caja del club.' };
+    c.caja -= p; c.ob[a.k] = lv + 1; noticia(L, `${c.n} mejoró su ${O.n.toLowerCase()} (nivel ${lv + 1}).`);
+    return { ok: 1, msg: `${O.n}: ahora es nivel ${lv + 1}.` };
+  }
+  if (t === 'ficharIA') {
+    if (!mercadoAbierto(L)) return { err: 'El mercado de pases está cerrado.' };
+    const p = L.pl[a.pid]; if (!p || p.h || p.c === c.id) return { err: 'Ese jugador no está disponible.' };
+    if (p.c >= 0 && L.clubs[p.c].dt) return { err: 'Ese jugador es de un club con DT: no se puede comprar.' };
+    if (c.pl.length >= PL_MAX) return { err: `El plantel ya tiene ${PL_MAX} jugadores.` };
+    const precio = p.c >= 0 ? valorJug(L, p.ov) : 0; if (c.caja < precio) return { err: 'No hay plata suficiente en la caja del club.' };
+    if (p.c >= 0) { const o = L.clubs[p.c]; o.pl = o.pl.filter(i => i !== p.id); reemplazoIA(L, o, p.pos) }
+    c.caja -= precio; p.c = c.id; c.pl.push(p.id);
+    noticia(L, `${c.n} ${precio ? 'compró' : 'fichó'} a ${p.n}.`);
+    return { ok: 1, msg: precio ? `Compraste a ${p.n} por ${precio}.` : `Fichaste gratis a ${p.n}.` };
+  }
+  if (t === 'venderIA') {
+    if (!mercadoAbierto(L)) return { err: 'El mercado de pases está cerrado.' };
+    const p = L.pl[a.pid]; if (!p || p.h || p.c !== c.id) return { err: 'Ese jugador no es tuyo.' };
+    if (c.pl.length <= PL_MIN) return { err: `El plantel no puede tener menos de ${PL_MIN} jugadores.` };
+    const v = Math.round(valorJug(L, p.ov) * .7); c.pl = c.pl.filter(i => i !== p.id); p.c = -1; c.caja += v; if (c.xi) c.xi = c.xi.filter(i => i !== p.id);
+    return { ok: 1, msg: `Vendiste a ${p.n} por ${v}.` };
+  }
+  if (t === 'ofertar') {
+    if (!mercadoAbierto(L)) return { err: 'El mercado de pases está cerrado.' };
+    const h = L.hum[a.uid]; if (!h) return { err: 'Esa persona no existe.' };
+    if (h.uid === uid) return { err: 'No te podés fichar a vos mismo.' };
+    const p = L.pl[h.pid]; if (p.c === c.id) return { err: 'Ya juega en tu club.' };
+    const s = Math.round(+a.s || 0), an = cl(Math.floor(+a.anios || 1), 1, 3);
+    if (s < 100) return { err: 'El sueldo tiene que ser de al menos 100 por fecha.' };
+    if (c.pl.length >= PL_MAX) return { err: `El plantel ya tiene ${PL_MAX} jugadores.` };
+    const vieja = L.clubs[p.c], cla = vieja.dt && contratoVigente(L, h) && !h.libre ? clausula(h) : 0;
+    if (c.caja < cla) return { err: `Para llevártelo hay que pagar la cláusula de ${cla} y en la caja hay ${c.caja}.` };
+    h.ofertas = h.ofertas.filter(o => o.dt !== uid);
+    h.ofertas.push({ id: `dt-${uid}-${L.total}-${s}`, c: c.id, s, anios: an, dt: uid, cla, hasta: L.total + 3 });
+    noticia(L, `${c.n} te hizo una oferta: ${s} por fecha por ${an} temporada${an > 1 ? 's' : ''}.`, h.uid);
+    return { ok: 1, msg: `Le mandaste la oferta a ${h.nombre}. Tiene 3 días para contestar.` };
+  }
+  if (t === 'editar') {
+    const nn = a.n != null ? String(a.n).trim().replace(/\s+/g, ' ') : c.n;
+    if (nn !== c.n) { if (c.cn === L.temp) return { err: 'El nombre se puede cambiar una sola vez por temporada.' }; const e = nombreValido(L, nn, c.id); if (e) return { err: e } }
+    let sh = c.sh; if (a.sh != null) { sh = norm(a.sh).replace(/ /g, '').toUpperCase().slice(0, 3); if (sh.length < 2) return { err: 'La sigla tiene que tener 2 o 3 letras.' }; if (L.clubs.some(x => x.id !== c.id && x.sh === sh)) return { err: 'Esa sigla ya la usa otro club.' } }
+    const col = v => /^#[0-9a-f]{6}$/i.test(String(v)) ? String(v).toLowerCase() : null;
+    if (nn !== c.n) { noticia(L, `${c.n} ahora se llama ${nn}.`); c.n = nn; c.cn = L.temp }
+    c.sh = sh; c.c1 = col(a.c1) || c.c1; c.c2 = col(a.c2) || c.c2;
+    if (a.cam != null) c.cam = cl(Math.floor(+a.cam || 0), 0, CAMISETAS.length - 1);
+    if (a.esc) c.esc = { f: cl(Math.floor(+a.esc.f || 0), 0, ESC_FORMAS.length - 1), d: cl(Math.floor(+a.esc.d || 0), 0, ESC_DIS.length - 1), s: cl(Math.floor(+a.esc.s || 0), 0, ESC_SIM.length - 1) };
+    return { ok: 1, msg: 'Guardaste los cambios del club.' };
+  }
+  return { err: 'Acción desconocida.' };
+}
+
+// Economía de los clubes con DT, después de cada fecha.
+function economia(L, partidos, n) {
+  const res = {}; partidos.forEach(m => { res[m.h] = [m.gh, m.ga, 1, m.xi[0]]; res[m.a] = [m.ga, m.gh, 0, m.xi[1]] });
+  L.clubs.forEach(c => {
+    if (!c.dt) return; const D = L.dts[c.dt], cf = PX[L.co].cf, r0 = res[c.id] || [0, 0, 0, []];
+    const ing = { sponsor: Math.round(SPONSOR[c.dv] * cf), entradas: r0[2] ? Math.round(ENTRADA[c.dv] * cf * (1 + .25 * (c.ob.est || 0))) : 0, premios: r0[0] > r0[1] ? PREMIO_V[c.dv] : 0 };
+    const gas = { sueldos: planilla(L, c), dt: SUELDO_DT[c.dv] };
+    const pers = r0[3].filter(i => L.pl[i].h).length, pd = pers * PREMIO_DT_PERSONA[c.dv];
+    c.caja += ing.sponsor + ing.entradas + ing.premios - gas.sueldos - gas.dt;
+    D.plata += SUELDO_DT[c.dv] + pd;
+    D.ultimo = { n, sueldo: SUELDO_DT[c.dv], premio: pd, pers };
+    c.fin = { n, ing, gas, pers };
+    c.rojo = c.caja < 0 ? (c.rojo || 0) + 1 : 0;
+    if (c.rojo === 2) noticia(L, `⚠️ La caja de ${c.n} está en rojo. Si sigue así ${ROJO_MAX} fechas seguidas, perdés el club.`, c.dt);
+    if (c.rojo >= ROJO_MAX) soltarClub(L, D, c, `Perdió ${c.n} por deudas.`);
+  });
+}
+
 // ===================== equipo titular =====================
-// Por posición: primero las personas activas, después el resto por nivel. 4-3-3 fijo.
+// Solo juegan las personas que entrenaron en los últimos 2 días. La IA pone a los mejores de cada puesto (4-3-3); si el club tiene DT humano, decide él.
 function alineacion(L, cid) {
   const c = L.clubs[cid], usados = new Set(), xi = [];
-  const ok = c.pl.map(i => L.pl[i]).filter(p => !(p.les > 0));
-  const orden = (a, b) => ((b.h && activo(L, L.hum[b.h])) ? 1 : 0) - ((a.h && activo(L, L.hum[a.h])) ? 1 : 0) || nivelEf(L, b) - nivelEf(L, a) || a.id - b.id;
+  const ok = c.pl.map(i => L.pl[i]).filter(p => !(p.les > 0) && !(p.h && !enCondiciones(L, L.hum[p.h])));
+  if (c.dt && c.xi && dtActivo(L, c)) { // el DT eligió: se respeta, y si falta alguien (lesión, venta) se completa
+    const mejor = (f) => ok.filter(p => !usados.has(p.id) && f(p)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id)[0];
+    c.xi.forEach(i => { const p = L.pl[i]; if (p && p.c === c.id && !(p.les > 0) && !usados.has(i) && !(p.pos === 'ARQ' && xi.some(j => L.pl[j].pos === 'ARQ'))) { xi.push(i); usados.add(i) } });
+    if (!xi.some(i => L.pl[i].pos === 'ARQ')) { const a = mejor(p => p.pos === 'ARQ') || mejor(() => true); if (a) { xi.push(a.id); usados.add(a.id) } }
+    while (xi.length < 11) { const x = mejor(p => p.pos !== 'ARQ') || mejor(() => true); if (!x) break; xi.push(x.id); usados.add(x.id) }
+    const banco = ok.filter(p => !usados.has(p.id)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id).map(p => p.id);
+    return { xi, banco, les: c.pl.filter(i => L.pl[i].les > 0), sin: c.pl.filter(i => L.pl[i].h && !(L.pl[i].les > 0) && !enCondiciones(L, L.hum[L.pl[i].h])), dt: 1 };
+  }
+  const orden = (a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id;
   POS.forEach(pos => { ok.filter(p => p.pos === pos).sort(orden).slice(0, FORM[pos]).forEach(p => { xi.push(p.id); usados.add(p.id) }) });
   // Si faltan por lesiones, se completa con lo que haya.
   POS.forEach(pos => { let n = xi.filter(i => L.pl[i].pos === pos).length; while (n < FORM[pos]) { const x = ok.filter(p => !usados.has(p.id)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id)[0]; if (!x) break; xi.push(x.id); usados.add(x.id); n++ } });
   const banco = ok.filter(p => !usados.has(p.id)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id).map(p => p.id);
-  return { xi, banco, les: c.pl.filter(i => L.pl[i].les > 0) };
+  return { xi, banco, les: c.pl.filter(i => L.pl[i].les > 0), sin: c.pl.filter(i => L.pl[i].h && !(L.pl[i].les > 0) && !enCondiciones(L, L.hum[L.pl[i].h])) };
 }
 function lineas(L, xi) {
   const m = { ARQ: [], DEF: [], MED: [], DEL: [] }; xi.forEach(i => { const p = L.pl[i]; m[p.pos].push(nivelEf(L, p)) });
@@ -252,6 +445,8 @@ function simular(L, h, a, r) {
   const A = [alineacion(L, h), alineacion(L, a)], R = A.map(x => lineas(L, x.xi));
   const att = s => .55 * R[s].del + .45 * R[s].med, dfn = s => .5 * R[s].def + .25 * R[s].arq + .25 * R[s].med;
   const lam = [cl(1.22 * Math.exp((att(0) - dfn(1)) / 13) * 1.1, .15, 4.5), cl(1.22 * Math.exp((att(1) - dfn(0)) / 13) * .92, .15, 4.5)];
+  const tc = [L.clubs[h].dt ? TM[L.clubs[h].tac || 'equ'] : TM.equ, L.clubs[a].dt ? TM[L.clubs[a].tac || 'equ'] : TM.equ];
+  lam[0] = cl(lam[0] * tc[0][0] * tc[1][1], .15, 4.5); lam[1] = cl(lam[1] * tc[1][0] * tc[0][1], .15, 4.5);
   const g = [Math.min(9, pois(lam[0], r)), Math.min(9, pois(lam[1], r))], ev = [];
   const peso = (xi, W) => xi.map(i => { const p = L.pl[i]; return W[p.pos] * (nivelEf(L, p) / 60) ** 2 });
   const arq = s => A[s].xi.find(i => L.pl[i].pos === 'ARQ') ?? A[s].xi[0];
@@ -274,7 +469,7 @@ function simular(L, h, a, r) {
   // Lesiones (más probables si una persona juega sin energía; el nutricionista las baja).
   const les = [];
   for (let s = 0; s < 2; s++) for (const i of A[s].xi) {
-    const p = L.pl[i]; let pr = .012;
+    const p = L.pl[i]; let pr = .012; const ob = L.clubs[s ? a : h].ob; if (L.clubs[s ? a : h].dt && ob && ob.med) pr *= 1 - .2 * ob.med;
     if (p.h) { const hh = L.hum[p.h]; if (hh.en < 30) pr += .06; if (hh.it.nut) pr *= hh.it.nut === 'n2' ? .4 : .6 }
     if (r() < pr) { const m = 10 + Math.floor(r() * 80); ev.push([m, 'les', s, i]); les.push([i, 2 + Math.floor(r() * 3)]) }
   }
@@ -348,8 +543,13 @@ function jugarFecha(L, t, vel) {
     h.ultimo = { n, jugo: !!j, premio, det, gastos, sueldo: h.sueldo, les: p.les > 0 };
     if (j && j[0].les.some(([i]) => i === p.id)) noticia(L, `Te lesionaste: te perdés ${p.les - 1} fecha${p.les - 1 > 1 ? 's' : ''}. El kinesiólogo te puede recuperar antes.`, h.uid);
     h.ofertas = h.ofertas.filter(o => o.hasta >= n + 1);
+    // Protección: si un DT deja en el banco a una persona activa varias fechas seguidas, se puede ir gratis.
+    const club = L.clubs[p.c];
+    if (club.dt && enCondiciones(L, h) && !j && !(p.les > 0)) h.banco = (h.banco || 0) + 1; else h.banco = 0;
+    if (h.banco >= BANCO_MAX && !h.libre) { h.libre = 1; noticia(L, `Estuviste ${BANCO_MAX} fechas seguidas en el banco: si querés, te podés ir gratis a otro club.`, h.uid) }
     sync(L, h);
   });
+  economia(L, partidos, n);
   L.ult = { n, temp: L.temp, k, t: t || 0, vel: vel || 6000, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.xi, rat: m.rat, fig: m.fig })) };
   L.f = k; L.total = n;
   if (k === MITAD) ofertas(L, 'mitad');
@@ -363,13 +563,13 @@ function ofertas(L, cuando) {
     if (h.ult < L.total - 2) return; // solo para los que están jugando
     const p = L.pl[h.pid], mio = L.clubs[p.c], nv = nivelEf(L, p), r = rng(L.seed, 'of', L.temp, L.total, h.uid);
     const pos = {}; L.divs.forEach((ids, d) => tabla(L, d).forEach((x, i) => pos[x.id] = i));
-    const c = L.clubs.filter(c => c.id !== mio.id && (c.dv === mio.dv - 1 || c.dv === mio.dv)).map(c => {
+    const c = L.clubs.filter(c => !c.dt && c.id !== mio.id && (c.dv === mio.dv - 1 || c.dv === mio.dv)).map(c => {
       const xi = alineacion(L, c.id).xi.map(i => L.pl[i]).filter(x => x.pos === p.pos && !x.h);
       const peor = xi.sort((a, b) => a.ov - b.ov)[0]; if (!peor || peor.ov > nv - 1.5) return null;
       if (c.dv === mio.dv && pos[c.id] >= pos[mio.id]) return null;
       return { c, sc: (c.dv < mio.dv ? 1000 : 0) + humanosEn(L, c.id) * 60 + (NCLUB - pos[c.id]) + r() };
     }).filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, 3);
-    h.ofertas = c.map(({ c }, i) => ({ id: `${L.temp}-${L.total}-${i}`, c: c.id, s: Math.max(h.sueldo, Math.round(salario(L, c.dv, nv) * (1 + r() * .2) / 50) * 50), hasta: L.total + 3 }));
+    h.ofertas = h.ofertas.filter(o => o.dt).concat(c.map(({ c }, i) => ({ id: `${L.temp}-${L.total}-${i}`, c: c.id, s: Math.max(h.sueldo, Math.round(salario(L, c.dv, nv) * (1 + r() * .2) / 50) * 50), hasta: L.total + 3 })));
     if (h.ofertas.length) noticia(L, `Tenés ${h.ofertas.length} oferta${h.ofertas.length > 1 ? 's' : ''} de otros clubes. Tenés 3 días para decidir.`, h.uid);
   });
 }
@@ -378,12 +578,14 @@ function ofertas(L, cuando) {
 function finTemporada(L) {
   const T = L.divs.map((_, d) => tabla(L, d)), r = rng(L.seed, 'fin', L.temp);
   const camp = T.map(t => t[0].id); L.camp.push({ temp: L.temp, c: camp });
+  camp.forEach((id, d) => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; D.plata += PREMIO_CAMP[d]; D.tit++; D.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_CAMP[d]}).` }) } });
   camp.forEach((id, d) => { noticia(L, `🏆 ${L.clubs[id].n} salió campeón de ${DIVS[d]} (temporada ${L.temp}).`); L.clubs[id].pl.forEach(i => { const p = L.pl[i]; if (p.h) { const h = L.hum[p.h]; h.tit++; h.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${L.clubs[id].n}.` }) } }) });
   const nuevos = L.divs.map(ids => ids.slice());
   for (let d = 0; d < DIVS.length - 1; d++) {
     const bajan = T[d].slice(-SUBEN).map(x => x.id), suben = T[d + 1].slice(0, SUBEN).map(x => x.id);
     nuevos[d] = nuevos[d].filter(id => !bajan.includes(id)).concat(suben);
     nuevos[d + 1] = nuevos[d + 1].filter(id => !suben.includes(id)).concat(bajan);
+    suben.forEach(id => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; D.plata += PREMIO_ASC; D.hist.push({ n: L.total, temp: L.temp, t: `Ascendió a ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_ASC}).` }) } });
     suben.forEach(id => { L.clubs[id].dv = d; mov(id, `ascendió a ${DIVS[d]}`, +3) });
     bajan.forEach(id => { L.clubs[id].dv = d + 1; mov(id, `descendió a ${DIVS[d + 1]}`, -3) });
   }
@@ -409,9 +611,11 @@ const proxima21 = ms => Math.ceil(ms / DAY) * DAY;
 const debidas = (inicio, ms) => ms < inicio ? 0 : Math.floor((ms - inicio) / DAY) + 1;
 
 const API = {
-  VERSION: 1, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
-  rng, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
-  activo, proxima, prestigio, salario, humanosEn, proxima21, debidas
+  VERSION: 2, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
+  rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
+  activo, proxima, prestigio, salario, humanosEn, proxima21, debidas,
+  TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, SUELDO_DT, DT_PLATA,
+  crearDT, accionDT, valorClub, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Motor = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
