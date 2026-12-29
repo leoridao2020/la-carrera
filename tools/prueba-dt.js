@@ -29,8 +29,9 @@ console.log(ok(M.accion(L, target.uid, { t: 'aceptar', id: of.id })).msg, '· co
 // el DT 2 quiere llevárselo: cláusula
 console.log('DT2 quiere llevárselo:', M.accionDT(L, 'dt2', { t: 'ofertar', uid: target.uid, s: 1600, anios: 1 }).err);
 // alinear: 11 con un arquero, sin la persona → banco 3 fechas → libre
-const sinPersona = club.pl.filter(i => !L.pl[i].h);
-const xi = [sinPersona.find(i => L.pl[i].pos === 'ARQ'), ...sinPersona.filter(i => L.pl[i].pos !== 'ARQ').slice(0, 10)];
+const sinPersona = club.pl.filter(i => !L.pl[i].h); ok(M.accionDT(L, 'dt1', { t: 'formacion', f: '4-3-3' }));
+const de = (pos, n) => sinPersona.filter(i => L.pl[i].pos === pos).slice(0, n); const xi = [...de('ARQ', 1), ...de('DEF', 4), ...de('MED', 3), ...de('DEL', 3)];
+console.log('11 que no respetan la formación:', M.accionDT(L, 'dt1', { t: 'alinear', xi: [...de('ARQ', 1), ...de('DEF', 5), ...de('MED', 3), ...de('DEL', 2)] }).err);
 ok(M.accionDT(L, 'dt1', { t: 'alinear', xi, tac: 'ofe' }));
 for (let f = 0; f < 4; f++) { Object.keys(L.hum).forEach(u => M.accion(L, u, { t: 'entrenar', atr: M.ATR[L.hum[u].pos][0][0] })); M.accionDT(L, 'dt1', { t: 'tactica', tac: 'ofe' }); M.jugarFecha(L) }
 console.log('persona en el banco:', target.banco, 'libre', target.libre, '· caja', club.caja, club.fin);
@@ -39,6 +40,19 @@ console.log(ok(M.accion(L, target.uid, { t: 'irme' })).msg);
 const vago = Object.values(L.hum).find(h => !L.clubs[L.pl[h.pid].c].dt);
 M.jugarFecha(L);
 console.log('no entrenó hoy → en condiciones:', M.enCondiciones(L, vago), '· titular:', M.alineacion(L, L.pl[vago.pid].c).xi.includes(vago.pid));
+// mercado acorde a la división
+const altos = L.pl.filter(p => !p.h && p.c >= 0 && L.clubs[p.c].dv === 0)[0], libreAlto = L.pl.find(p => p.c === -1 && p.ov > M.nivelLibreMax(L, club));
+console.log('comprar uno de Primera:', M.accionDT(L, 'dt1', { t: 'ficharIA', pid: altos.id }).err, '· libre de nivel', libreAlto && libreAlto.ov, ':', libreAlto && M.accionDT(L, 'dt1', { t: 'ficharIA', pid: libreAlto.id }).err);
+// ayudante con invitación
+const inv = ok(M.accionDT(L, 'dt1', { t: 'invitar' }));
+console.log('sin invitación:', M.crearAyudante(L, 'ay0', { code: 'nada', nombre: 'Colado' }).err);
+ok(M.crearAyudante(L, 'ay1', { code: inv.code, nombre: 'Ayudante Uno' }));
+console.log('link usado otra vez:', M.crearAyudante(L, 'ay2', { code: inv.code, nombre: 'Otro' }).err);
+console.log('ayudante cambia formación:', ok(M.accionDT(L, 'ay1', { t: 'formacion', f: '4-4-2' })).msg, '· quiere hacer una obra:', M.accionDT(L, 'ay1', { t: 'obra', k: 'cen' }).err);
+// vender con 3 ofertas rápidas
+const vend = club.pl.map(i => L.pl[i]).find(p => !p.h && p.pos === 'MED');
+console.log(ok(M.accionDT(L, 'ay1', { t: 'ponerVenta', pid: vend.id })).msg, club.venta[vend.id].of.map(o => L.clubs[o.c].sh + ' ' + o.m + ' (' + M.DIVS[L.clubs[o.c].dv] + ')').join(', '));
+const caja1 = club.caja; console.log(ok(M.accionDT(L, 'dt1', { t: 'aceptarVenta', pid: vend.id, i: 0 })).msg, '· caja', caja1, '→', club.caja);
 // obra y temporada entera
 console.log('obra centro de entrenamiento cuesta', M.precioObra(club, 'cen'), '· caja', club.caja); club.caja += 30000; ok(M.accionDT(L, 'dt1', { t: 'obra', k: 'cen' }));
 const caja0 = club.caja;

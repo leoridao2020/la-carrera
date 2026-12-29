@@ -67,6 +67,8 @@ const COL = [['#d62828', '#ffffff'], ['#1d4ed8', '#ffffff'], ['#151515', '#fffff
 const POS = ['ARQ', 'DEF', 'MED', 'DEL'];
 const POSN = { ARQ: 'Arquero', DEF: 'Defensor', MED: 'Mediocampista', DEL: 'Delantero' };
 const FORM = { ARQ: 1, DEF: 4, MED: 3, DEL: 3 };
+const FORMS = { '4-3-3': [4, 3, 3], '4-4-2': [4, 4, 2], '3-5-2': [3, 5, 2], '4-5-1': [4, 5, 1], '5-3-2': [5, 3, 2], '3-4-3': [3, 4, 3], '5-4-1': [5, 4, 1] };
+const formDe = c => { const f = c.dt && FORMS[c.form]; return f ? { ARQ: 1, DEF: f[0], MED: f[1], DEL: f[2] } : FORM };
 const PLANTEL = { ARQ: 2, DEF: 6, MED: 6, DEL: 4 };
 const ATR = {
   ARQ: [['ref', 'Reflejos'], ['ubi', 'Ubicación'], ['ach', 'Achique'], ['pie', 'Juego con los pies'], ['fis', 'Físico']],
@@ -128,6 +130,8 @@ function crearLiga(seed, co) {
   }
   for (let d = 0; d < DIVS.length; d++) { L.divs.push(L.clubs.filter(c => c.dv === d).map(c => c.id)); L.res.push([]) }
   L.clubs.forEach(c => { const m = mediaClub(L, c); POS.forEach(pos => { for (let i = 0; i < PLANTEL[pos]; i++) mkAI(L, r, c.id, pos, m) }) });
+  // Jugadores libres (sin club) de cada nivel, para que los DTs puedan fichar gratis.
+  MEDIA.forEach(m => POS.forEach(pos => { for (let i = 0; i < 4; i++) mkAI(L, r, -1, pos, m * P.cf) }));
   return L;
 }
 
@@ -234,7 +238,7 @@ function transferir(L, h, o) {
   if (nueva.id === vieja.id) return { err: 'Ya jugás ahí.' };
   const vigente = vieja.dt && contratoVigente(L, h) && !h.libre && !o.libre, cla = vigente ? clausula(h) : 0;
   if (o.dt) {
-    if (nueva.dt !== o.dt) return { err: 'Ese club cambió de dueño: la oferta ya no vale.' };
+    if (!staff(nueva).includes(o.dt)) return { err: 'Ese club cambió de dueño: la oferta ya no vale.' };
     if (nueva.pl.length >= PL_MAX) return { err: 'Ese club ya no tiene lugar en el plantel.' };
     if (nueva.caja < cla) return { err: 'Ese club ya no tiene plata para pagar tu cláusula.' };
     nueva.caja -= cla;
@@ -299,11 +303,17 @@ const valorJug = (L, ov) => salAI(L, ov) * 25;
 const sueldoDe = (L, p) => p.h ? L.hum[p.h].sueldo : salAI(L, p.ov);
 const planilla = (L, c) => c.pl.reduce((s, i) => s + sueldoDe(L, L.pl[i]), 0);
 const mercadoAbierto = L => L.f < 6 || (L.f >= MITAD && L.f < MITAD + 6);
-const dtActivo = (L, c) => !!(c.dt && L.dts[c.dt] && L.dts[c.dt].ult >= L.total - 6);
+const staff = c => c.dt ? [c.dt].concat(c.ay || []) : []; // el DT dueño y sus ayudantes de campo
+const dtActivo = (L, c) => staff(c).some(u => L.dts[u] && L.dts[u].ult >= L.total - 6);
+const MAX_AY = 2; // ayudantes de campo por club
+const nivelLibreMax = (L, c) => Math.round(MEDIA[c.dv] * PX[L.co].cf + 8); // un libre de más nivel espera ofertas de una división más alta
 const clausula = h => h.sueldo * 40;
 const contratoVigente = (L, h) => !!(h.contrato && h.contrato.hasta >= L.temp);
 function reemplazoIA(L, c, pos) { mkAI(L, rng(L.seed, 'rep', L.total, c.id, L.pl.length), c.id, pos, mediaClub(L, c)) }
-function soltarClub(L, D, c, txt) { c.dt = null; c.xi = null; D.club = null; D.hist.push({ n: L.total, temp: L.temp, t: txt }); noticia(L, `${D.nombre}: ${txt}`, D.uid) }
+function soltarClub(L, D, c, txt) {
+  (c.ay || []).forEach(u => { const A = L.dts[u]; if (A) { A.club = null; A.hist.push({ n: L.total, temp: L.temp, t: `Dejó de ser ayudante de ${c.n} (el DT dejó el club).` }); noticia(L, `${c.n} cambió de dueño: dejaste de ser ayudante de campo.`, u) } });
+  c.dt = null; c.ay = []; c.inv = null; c.xi = null; c.venta = null; D.club = null; D.hist.push({ n: L.total, temp: L.temp, t: txt }); noticia(L, `${D.nombre}: ${txt}`, D.uid);
+}
 
 function crearDT(L, uid, d) {
   L.dts = L.dts || {};
@@ -311,9 +321,27 @@ function crearDT(L, uid, d) {
   const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 28);
   if (nombre.length < 3) return { err: 'Poné un nombre de al menos 3 letras.' };
   const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
-  L.dts[uid] = { uid, nombre, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) }, club: null, pagos: [], hist: [], tit: 0, ult: proxima(L), alta: L.total, bot: !!d.bot };
+  L.dts[uid] = { uid, nombre, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) }, rol: 'dt', club: null, pagos: [], hist: [], tit: 0, ult: proxima(L), alta: L.total, bot: !!d.bot };
   L.dts[uid].hist.push({ n: L.total, temp: L.temp, t: 'Empezó su carrera de DT.' });
   return { ok: 1 };
+}
+
+// Ayudante de campo: solo se entra con la invitación (link) que genera el DT dueño.
+function crearAyudante(L, uid, d) {
+  L.dts = L.dts || {};
+  if (L.dts[uid]) return { err: 'Ya tenés un DT o un ayudante en este país.' };
+  const code = String(d.code || ''), c = L.clubs.find(x => x.dt && x.inv && x.inv.code === code);
+  if (!c || c.inv.hasta < L.total) return { err: 'Esa invitación no existe o ya venció. Pedile al DT un link nuevo.' };
+  if ((c.ay || []).length >= MAX_AY) return { err: `Ese club ya tiene ${MAX_AY} ayudantes.` };
+  if (L.hum[uid] && L.pl[L.hum[uid].pid].c === c.id) return { err: 'No podés ser ayudante del club donde jugás.' };
+  const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+  if (nombre.length < 3) return { err: 'Poné un nombre de al menos 3 letras.' };
+  const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
+  L.dts[uid] = { uid, nombre, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) }, rol: 'ay', club: c.id, pagos: [], hist: [], tit: 0, ult: proxima(L), alta: L.total };
+  c.ay = (c.ay || []).concat(uid); c.inv = null; // cada link sirve para una sola persona
+  L.dts[uid].hist.push({ n: L.total, temp: L.temp, t: `Empezó como ayudante de campo de ${c.n}.` });
+  noticia(L, `${nombre} aceptó tu invitación y es ayudante de campo de ${c.n}.`, c.dt);
+  return { ok: 1, club: c.id };
 }
 
 function accionDT(L, uid, a) {
@@ -321,6 +349,10 @@ function accionDT(L, uid, a) {
   const t = a && a.t, c = D.club != null ? L.clubs[D.club] : null, nx = proxima(L);
   D.ult = nx;
   if (t === 'ping') return { ok: 1 }; // solo marca que el DT entró
+  const ay = D.rol === 'ay', soloDueno = { comprarClub: 1, dejarClub: 1, editar: 1, obra: 1, invitar: 1, quitarAyudante: 1 };
+  if (ay && soloDueno[t]) return { err: 'Eso lo puede hacer solo el DT dueño del club.' };
+  if (ay && t === 'dejarCargo') { if (!c) return { err: 'No tenés club.' }; c.ay = (c.ay || []).filter(u => u !== uid); D.club = null; D.hist.push({ n: L.total, temp: L.temp, t: `Dejó de ser ayudante de ${c.n}.` }); noticia(L, `${D.nombre} dejó de ser ayudante de campo de ${c.n}.`, c.dt); return { ok: 1, msg: `Dejaste de ser ayudante de ${c.n}.` } }
+  if (ay && !c) return { err: 'No sos ayudante de ningún club. Pedile a un DT que te invite.' };
   if (t === 'comprarClub') {
     // El pago (US$ 10) lo confirma el servidor de pagos; acá llega el número de pago ya verificado.
     const nc = L.clubs[a.cid]; if (!nc) return { err: 'Ese club no existe.' };
@@ -337,14 +369,23 @@ function accionDT(L, uid, a) {
   }
   if (!c) return { err: 'Primero tenés que comprar un club.' };
   if (t === 'dejarClub') { const n = c.n; soltarClub(L, D, c, `Dejó ${n}.`); return { ok: 1, msg: `Dejaste ${n}. El club vuelve a la IA.` } }
+  if (t === 'invitar') {
+    if ((c.ay || []).length >= MAX_AY) return { err: `Ya tenés ${MAX_AY} ayudantes.` };
+    const code = 'a' + Math.floor(rng(L.seed, 'inv', c.id, L.total, uid, (c.ay || []).length, a.n || 0)() * 36 ** 6).toString(36).padStart(6, '0');
+    c.inv = { code, hasta: L.total + 7 };
+    return { ok: 1, msg: 'Listo: mandale el link a quien quieras como ayudante. Sirve para una sola persona y vence en 7 días.', code };
+  }
+  if (t === 'quitarAyudante') { if (!(c.ay || []).includes(a.uid)) return { err: 'Esa persona no es tu ayudante.' }; c.ay = c.ay.filter(u => u !== a.uid); const A = L.dts[a.uid]; if (A) { A.club = null; A.hist.push({ n: L.total, temp: L.temp, t: `Dejó de ser ayudante de ${c.n}.` }); noticia(L, `El DT de ${c.n} te sacó del cuerpo técnico.`, a.uid) } return { ok: 1, msg: 'Sacaste al ayudante.' } }
+  if (t === 'formacion') { if (!FORMS[a.f]) return { err: 'Esa formación no existe.' }; c.form = a.f; c.xi = null; return { ok: 1, msg: `Formación ${a.f}. Elegí los titulares (o dejá que el juego los arme).` } }
   if (t === 'alinear') {
-    const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i));
+    const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i)), T = formDe(c);
     if (xi.length !== 11) return { err: 'Elegí 11 titulares.' };
-    if (xi.filter(i => L.pl[i].pos === 'ARQ').length !== 1) return { err: 'Tiene que haber un solo arquero.' };
+    const mal = POS.find(pos => xi.filter(i => L.pl[i].pos === pos).length !== T[pos]);
+    if (mal) return { err: `Con la formación ${c.form || '4-3-3'} van ${T.ARQ} arquero, ${T.DEF} defensores, ${T.MED} mediocampistas y ${T.DEL} delanteros.` };
     c.xi = xi; if (TACS[a.tac]) c.tac = a.tac; return { ok: 1, msg: 'Guardaste el equipo.' };
   }
   if (t === 'tactica') { if (!TACS[a.tac]) return { err: 'Táctica desconocida.' }; c.tac = a.tac; return { ok: 1, msg: `Táctica: ${TACS[a.tac].toLowerCase()}.` } }
-  if (t === 'auto') { c.xi = null; return { ok: 1, msg: 'Ahora el equipo lo arma tu ayudante: los mejores de cada puesto, con las personas activas primero.' } }
+  if (t === 'auto') { c.xi = null; return { ok: 1, msg: 'Ahora el equipo se arma automático: los mejores de cada puesto que entrenaron, con tu formación.' } }
   if (t === 'obra') {
     const O = OBRAS[a.k]; if (!O) return { err: 'Esa obra no existe.' }; const lv = c.ob[a.k] || 0;
     if (lv >= 3) return { err: 'Ya está al máximo.' }; const p = precioObra(c, a.k);
@@ -356,6 +397,8 @@ function accionDT(L, uid, a) {
     if (!mercadoAbierto(L)) return { err: 'El mercado de pases está cerrado.' };
     const p = L.pl[a.pid]; if (!p || p.h || p.c === c.id) return { err: 'Ese jugador no está disponible.' };
     if (p.c >= 0 && L.clubs[p.c].dt) return { err: 'Ese jugador es de un club con DT: no se puede comprar.' };
+    if (p.c >= 0 && L.clubs[p.c].dv < c.dv) return { err: 'Ese jugador es de una división más alta: no quiere bajar.' };
+    if (p.c < 0 && p.ov > nivelLibreMax(L, c)) return { err: 'Ese jugador libre es de un nivel más alto: espera ofertas de una división más alta.' };
     if (c.pl.length >= PL_MAX) return { err: `El plantel ya tiene ${PL_MAX} jugadores.` };
     const precio = p.c >= 0 ? valorJug(L, p.ov) : 0; if (c.caja < precio) return { err: 'No hay plata suficiente en la caja del club.' };
     if (p.c >= 0) { const o = L.clubs[p.c]; o.pl = o.pl.filter(i => i !== p.id); reemplazoIA(L, o, p.pos) }
@@ -363,12 +406,29 @@ function accionDT(L, uid, a) {
     noticia(L, `${c.n} ${precio ? 'compró' : 'fichó'} a ${p.n}.`);
     return { ok: 1, msg: precio ? `Compraste a ${p.n} por ${precio}.` : `Fichaste gratis a ${p.n}.` };
   }
-  if (t === 'venderIA') {
+  if (t === 'ponerVenta') {
     if (!mercadoAbierto(L)) return { err: 'El mercado de pases está cerrado.' };
     const p = L.pl[a.pid]; if (!p || p.h || p.c !== c.id) return { err: 'Ese jugador no es tuyo.' };
     if (c.pl.length <= PL_MIN) return { err: `El plantel no puede tener menos de ${PL_MIN} jugadores.` };
-    const v = Math.round(valorJug(L, p.ov) * .7); c.pl = c.pl.filter(i => i !== p.id); p.c = -1; c.caja += v; if (c.xi) c.xi = c.xi.filter(i => i !== p.id);
-    return { ok: 1, msg: `Vendiste a ${p.n} por ${v}.` };
+    const r = rng(L.seed, 'venta', L.total, p.id, c.id), cands = shuf(L.divs[c.dv].filter(id => id !== c.id && !L.clubs[id].dt), r).slice(0, 3);
+    if (!cands.length) return { err: 'No hay clubes de la IA en tu división para comprarlo.' };
+    const v = valorJug(L, p.ov);
+    c.venta = c.venta || {}; c.venta[p.id] = { hasta: L.total + 3, of: cands.map(id => ({ c: id, m: Math.round(v * (.55 + .45 * r()) / 500) * 500 })).sort((x, y) => y.m - x.m) };
+    return { ok: 1, msg: `${p.n} está en venta: llegaron ${cands.length} ofertas de clubes de ${DIVS[c.dv]}.` };
+  }
+  if (t === 'quitarVenta') { if (c.venta) delete c.venta[a.pid]; return { ok: 1, msg: 'Lo sacaste de la venta.' } }
+  if (t === 'aceptarVenta') {
+    if (!mercadoAbierto(L)) return { err: 'El mercado de pases está cerrado.' };
+    const v = c.venta && c.venta[a.pid], o = v && v.of[a.i], p = L.pl[a.pid];
+    if (!o || v.hasta < L.total || !p || p.c !== c.id) return { err: 'Esa oferta ya no está.' };
+    if (c.pl.length <= PL_MIN) return { err: `El plantel no puede tener menos de ${PL_MIN} jugadores.` };
+    const oc = L.clubs[o.c]; if (oc.dt) return { err: 'Ese club ya tiene DT: la oferta ya no vale.' };
+    c.pl = c.pl.filter(i => i !== p.id); if (c.xi) c.xi = c.xi.filter(i => i !== p.id); delete c.venta[p.id];
+    const sale = oc.pl.map(i => L.pl[i]).filter(x => !x.h && x.pos === p.pos).sort((x, y) => x.ov - y.ov || x.id - y.id)[0];
+    if (sale) { oc.pl = oc.pl.filter(i => i !== sale.id); sale.c = -1 } // el club comprador libera a su peor jugador de ese puesto
+    oc.pl.push(p.id); p.c = oc.id; c.caja += o.m;
+    noticia(L, `${c.n} vendió a ${p.n} a ${oc.n}.`);
+    return { ok: 1, msg: `Vendiste a ${p.n} a ${oc.n} por ${o.m}.` };
   }
   if (t === 'ofertar') {
     if (!mercadoAbierto(L)) return { err: 'El mercado de pases está cerrado.' };
@@ -380,7 +440,7 @@ function accionDT(L, uid, a) {
     if (c.pl.length >= PL_MAX) return { err: `El plantel ya tiene ${PL_MAX} jugadores.` };
     const vieja = L.clubs[p.c], cla = vieja.dt && contratoVigente(L, h) && !h.libre ? clausula(h) : 0;
     if (c.caja < cla) return { err: `Para llevártelo hay que pagar la cláusula de ${cla} y en la caja hay ${c.caja}.` };
-    h.ofertas = h.ofertas.filter(o => o.dt !== uid);
+    h.ofertas = h.ofertas.filter(o => o.c !== c.id);
     h.ofertas.push({ id: `dt-${uid}-${L.total}-${s}`, c: c.id, s, anios: an, dt: uid, cla, hasta: L.total + 3 });
     noticia(L, `${c.n} te hizo una oferta: ${s} por fecha por ${an} temporada${an > 1 ? 's' : ''}.`, h.uid);
     return { ok: 1, msg: `Le mandaste la oferta a ${h.nombre}. Tiene 3 días para contestar.` };
@@ -428,13 +488,10 @@ function alineacion(L, cid) {
   const libre = (lista, f) => lista.filter(p => !usados.has(p.id) && (!f || f(p))).sort(orden)[0];
   const cuenta = pos => xi.filter(i => L.pl[i].pos === pos).length;
   const dtElige = !!(c.dt && c.xi && dtActivo(L, c));
-  const T = {}; POS.forEach(pos => T[pos] = FORM[pos]);
+  const T = formDe(c); // 4-3-3, o la formación que eligió el DT
   if (dtElige) { // el DT eligió: se respeta a los que entrenaron, y si falta alguien se completa en el mismo puesto
-    const elegidos = c.xi.map(i => L.pl[i]).filter(p => p && p.c === c.id);
-    POS.forEach(pos => T[pos] = elegidos.filter(p => p.pos === pos).length); T.ARQ = 1;
-    if (POS.reduce((a, pos) => a + T[pos], 0) !== 11) POS.forEach(pos => T[pos] = FORM[pos]);
-    elegidos.forEach(p => { if (ok.includes(p) && !usados.has(p.id) && cuenta(p.pos) < T[p.pos]) tomar(p) });
-  } else POS.forEach(pos => ok.filter(p => p.pos === pos).sort(orden).slice(0, FORM[pos]).forEach(tomar));
+    c.xi.map(i => L.pl[i]).filter(p => p && p.c === c.id).forEach(p => { if (ok.includes(p) && !usados.has(p.id) && cuenta(p.pos) < T[p.pos]) tomar(p) });
+  } else POS.forEach(pos => ok.filter(p => p.pos === pos).sort(orden).slice(0, T[pos]).forEach(tomar));
   POS.forEach(pos => { while (cuenta(pos) < T[pos]) { const p = libre(ok, x => x.pos === pos) || libre(reserva, x => x.pos === pos); if (!p) break; tomar(p) } });
   while (xi.length < 11) { const p = libre(ok, x => x.pos !== 'ARQ') || libre(reserva, x => x.pos !== 'ARQ') || libre(ok) || libre(reserva); if (!p) break; tomar(p) }
   const banco = ok.concat(reserva).filter(p => !usados.has(p.id)).sort(orden).map(p => p.id);
@@ -443,14 +500,15 @@ function alineacion(L, cid) {
 function lineas(L, xi) {
   const m = { ARQ: [], DEF: [], MED: [], DEL: [] }; xi.forEach(i => { const p = L.pl[i]; m[p.pos].push(nivelEf(L, p)) });
   const av = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 30;
-  return { arq: av(m.ARQ), def: av(m.DEF), med: av(m.MED), del: av(m.DEL) };
+  return { arq: av(m.ARQ), def: av(m.DEF), med: av(m.MED), del: av(m.DEL), n: { DEF: m.DEF.length, MED: m.MED.length, DEL: m.DEL.length } };
 }
 
 // ===================== partido =====================
 const PESO_GOL = { ARQ: .02, DEF: .8, MED: 2.4, DEL: 5 }, PESO_AS = { ARQ: .1, DEF: 1, MED: 4, DEL: 2.5 };
 function simular(L, h, a, r) {
   const A = [alineacion(L, h), alineacion(L, a)], R = A.map(x => lineas(L, x.xi));
-  const att = s => .55 * R[s].del + .45 * R[s].med, dfn = s => .5 * R[s].def + .25 * R[s].arq + .25 * R[s].med;
+  // Más delanteros: más ataque; más defensores: más defensa (comparado con el 4-3-3).
+  const att = s => .55 * R[s].del + .45 * R[s].med + (R[s].n.DEL - 3) * 1.2 + (R[s].n.MED - 3) * .5, dfn = s => .5 * R[s].def + .25 * R[s].arq + .25 * R[s].med + (R[s].n.DEF - 4) * 1.2 + (R[s].n.MED - 3) * .5;
   const lam = [cl(1.22 * Math.exp((att(0) - dfn(1)) / 13) * 1.1, .15, 4.5), cl(1.22 * Math.exp((att(1) - dfn(0)) / 13) * .92, .15, 4.5)];
   const tc = [L.clubs[h].dt ? TM[L.clubs[h].tac || 'equ'] : TM.equ, L.clubs[a].dt ? TM[L.clubs[a].tac || 'equ'] : TM.equ];
   lam[0] = cl(lam[0] * tc[0][0] * tc[1][1], .15, 4.5); lam[1] = cl(lam[1] * tc[1][0] * tc[0][1], .15, 4.5);
@@ -624,7 +682,7 @@ const API = {
   rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
   TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
-  crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
+  FORMS, MAX_AY, formDe, staff, nivelLibreMax, crearAyudante, crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Motor = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
