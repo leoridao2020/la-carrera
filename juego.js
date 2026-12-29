@@ -61,7 +61,9 @@ function botsJuegan(Lg) { // jugadores de prueba: simulan personas que entran to
     if (h.libre && r() < .5) M.accion(Lg, h.uid, { t: 'irme' });
   });
 }
-const HT_MS = 10 * 60000, HT_RAPIDO = 35000; // el segundo tiempo arranca 10 minutos después del primero (en el modo prueba, 35 segundos)
+// El segundo tiempo arranca 10 minutos después del primero: 4 min y medio de juego + 5 min y medio de entretiempo.
+// En el modo prueba el primer tiempo dura 18 segundos y el entretiempo también 5 minutos (hay un botón para arrancar antes).
+const HT_MS = 10 * 60000, HT_RAPIDO = 45 * VEL_RAPIDA + 5 * 60000;
 function jugarUna(t, vel, t2) { Object.values(G.ligas).forEach(Lg => { botsJuegan(Lg); M.jugarFecha(Lg, t, vel, t2) }) }
 const cerrarTiempos = () => Object.values(G.ligas).forEach(Lg => M.segundoTiempo(Lg));
 const algunaLiga = () => Object.values(G.ligas)[0];
@@ -315,6 +317,15 @@ function vistaVivo(Lg) {
   <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
    ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>`;
 }
+// Al elegir otra formación en el entretiempo: sale el más flojo del puesto que sobra y entra el mejor suplente del puesto que falta.
+function acomodarET() {
+  const Lg = LD(), c = miClubDT(), H = S.ht, m = Lg.ult.partidos.find(x => x.h === c.id || x.a === c.id); if (!m) return;
+  const s = m.h === c.id ? 0 : 1, cur = m.xi[s], lesion = new Set(m.les.map(x => x[0])), F = M.FORMS[H.f], T = { ARQ: 1, DEF: F[0], MED: F[1], DEL: F[2] };
+  const puede = p => !(p.les > 0) && !lesion.has(p.id) && (!p.h || M.enCondiciones(Lg, Lg.hum[p.h]) || cur.includes(p.id));
+  const nv = p => M.nivelEf(Lg, p);
+  M.POS.forEach(pos => { let mios = H.xi.filter(i => Lg.pl[i].pos === pos); while (mios.length > T[pos]) { const peor = mios.slice().sort((a, b) => (cur.includes(a) - cur.includes(b)) || nv(Lg.pl[a]) - nv(Lg.pl[b]))[0]; H.xi = H.xi.filter(i => i !== peor); mios = mios.filter(i => i !== peor) } });
+  M.POS.forEach(pos => { while (H.xi.filter(i => Lg.pl[i].pos === pos).length < T[pos]) { const p = c.pl.map(i => Lg.pl[i]).filter(x => x.pos === pos && !H.xi.includes(x.id) && puede(x)).sort((a, b) => (cur.includes(b.id) - cur.includes(a.id)) || nv(b) - nv(a))[0]; if (!p) break; H.xi.push(p.id) } });
+}
 // Cambios del entretiempo: formación y hasta 5 cambios, que entran en el segundo tiempo.
 function panelET(Lg, m, s, F) {
   if (F && !F.et && !S.htAbierto) return `<div class="card row" style="margin-bottom:16px;border-color:var(--acc);justify-content:space-between"><span>🔁 En el entretiempo vas a poder cambiar la formación y hacer hasta 5 cambios.</span><button class="sm pri" data-act="abrirET">Preparar cambios ahora</button></div>`;
@@ -329,7 +340,7 @@ function panelET(Lg, m, s, F) {
    <p class="mut">${F && F.et ? `Es el entretiempo: tenés ${dur(F.falta)} para mandarlos.` : 'Los podés mandar hasta que arranque el segundo tiempo.'} Podés cambiar la formación y hacer hasta 5 cambios. ${ya ? '<b class="okc">Ya mandaste cambios (los podés corregir).</b>' : 'Si no mandás nada, siguen los mismos (y si alguien se lesionó, entra el mejor de su puesto).'}</p>
    <div class="opts" style="margin:8px 0">${Object.keys(M.FORMS).map(f => `<button class="sm ${H.f === f ? 'sel' : ''}" data-htf="${f}">${f}</button>`).join('')}</div>
    <p><b class="${bien ? 'okc' : 'acc'}">${H.xi.length} de 11</b> <span class="mut">· ${M.POS.map(p => `<span class="${cnt[p] === T[p] ? '' : 'acc'}">${cnt[p]}/${T[p]} ${p}</span>`).join(' · ')} · <span class="${cambios <= 5 ? '' : 'badc'}">${cambios} de 5 cambios</span></span></p>
-   <div class="row" style="margin-bottom:8px"><button class="pri" data-act="mandarET" ${bien ? '' : 'disabled'}>Mandar cambios</button></div>
+   <div class="row" style="margin-bottom:8px"><button class="pri" data-act="mandarET" ${bien ? '' : 'disabled'}>Mandar cambios</button>${F && F.et ? '<button data-act="segundoYa">Empezar el segundo tiempo ya (modo prueba)</button>' : ''}</div>
    <div class="scroll"><table><tr><th>Jugador</th><th>Puesto</th><th class="n">Nivel</th><th></th></tr>
    ${lista.map(p => { const ok = puede(p); return `<tr class="${sel.has(p.id) ? 'me' : ''}"><td><label class="ck"><input type="checkbox" data-ht="${p.id}" ${sel.has(p.id) ? 'checked' : ''} ${ok ? '' : 'disabled'}> ${esc(p.n)}${p.h ? ' 👤' : ''}</label></td><td>${p.pos}</td><td class="n">${p.ov}</td><td>${lesion.has(p.id) ? '<span class="chip n">🚑 Se lesionó</span>' : !ok ? estadoJug(Lg, p, { xi: [] }) : cur.includes(p.id) ? '<span class="chip y">En cancha</span>' : '<span class="mut">Suplente</span>'}</td></tr>` }).join('')}</table></div></div>`;
 }
@@ -537,7 +548,7 @@ function vistaDTCarrera(Lg) {
 function vistaAjustes(Lg) {
   const bots = Object.values(Lg.hum).filter(x => x.bot).length;
   return `<div class="grid g2"><div class="card"><h3>Modo prueba</h3>
-   <p class="mut">En el juego de verdad hay una fecha por día a las 22:00 (Argentina). Para probar, podés adelantar fechas. El partido en vivo de la fecha adelantada dura 36 segundos en vez de 9 minutos. Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo.</p>
+   <p class="mut">En el juego de verdad hay una fecha por día a las 22:00 (Argentina). Para probar, podés adelantar fechas. En la fecha adelantada cada tiempo dura 18 segundos y el entretiempo 5 minutos (para hacer cambios con calma; si terminás antes, hay un botón para arrancar el segundo tiempo). Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo.</p>
    <div class="row"><button class="pri" data-act="adelantar" data-n="1">Jugar la próxima fecha ahora</button><button data-act="adelantar" data-n="5">Jugar 5 fechas</button><button data-act="adelantar" data-n="19">Jugar media temporada</button></div>
    <p class="mut" style="margin-top:14px">Jugadores de prueba: simulan otras personas que entran y entrenan casi todos los días (van al club que más personas tiene). En ${M.PX[Lg.co].n} hay ${bots}.</p>
    <div class="row"><button data-act="bots">Agregar 5 jugadores de prueba en ${M.PX[Lg.co].n}</button></div></div>
@@ -608,7 +619,7 @@ document.addEventListener('click', ev => {
   if (b.dataset.dv) { S.ligaDv = +b.dataset.dv; render(); return }
   if (b.dataset.cdv) { leerEdit(); S.clubDv = +b.dataset.cdv; render(); return }
   if (b.dataset.merc) { S.merc = b.dataset.merc; render(); return }
-  if (b.dataset.htf) { S.ht.f = b.dataset.htf; render(); return }
+  if (b.dataset.htf) { S.ht.f = b.dataset.htf; acomodarET(); render(); return }
   if (b.dataset.mpos != null && !b.dataset.act) { S.mpos = b.dataset.mpos; render(); return }
   if (b.dataset.ed) { leerEdit(); const k = b.dataset.ed, v = +b.dataset.v; if (k === 'cam') S.edit.cam = v; else S.edit.esc[k] = v; render(); return }
   const a = b.dataset.act; if (!a) return;
@@ -644,6 +655,7 @@ document.addEventListener('click', ev => {
   if (a === 'formacion') { S.xiSel = null; return hacerDT({ t: 'formacion', f: b.dataset.f }) }
   if (a === 'mandarET') return hacerDT({ t: 'entretiempo', xi: S.ht.xi, f: S.ht.f });
   if (a === 'abrirET') { S.htAbierto = 1; render(); return }
+  if (a === 'segundoYa') { const now = Date.now(); Object.values(G.ligas).forEach(Lg => { if (Lg.medio) Lg.ult.t2 = now }); ponerAlDia(); guardar(); render(); return }
   if (a === 'invitar') return hacerDT({ t: 'invitar' });
   if (a === 'copiarLink') { const el = $('#invlink'); try { navigator.clipboard.writeText(el.value).then(() => toast('Link copiado.'), () => { el.select(); toast('Seleccioná el link y copialo.') }) } catch { el.select(); toast('Seleccioná el link y copialo.') } return }
   if (a === 'quitarAyudante') { const u = b.dataset.uid; preguntar('¿Sacar a este ayudante del cuerpo técnico?', () => hacerDT({ t: 'quitarAyudante', uid: u })); return }
