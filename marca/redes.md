@@ -17,7 +17,7 @@ Fijate cuál está libre en todas las redes y usá el mismo en todas.
 ## Instagram (máximo 150 letras)
 
 ```
-⚽ Tu carrera de fútbol, en el celular
+⚽ Tu carrera de fútbol en el celu
 🏃 Jugador: entrená y llegá a Primera
 📋 DT: comprá tu club y armá el equipo
 🕙 Partidos en vivo todos los días 22 h
