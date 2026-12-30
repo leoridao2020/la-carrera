@@ -1046,7 +1046,11 @@ async function leerInvitacion() { const m = location.hash.match(/^#ayudante-(?:(
 addEventListener('hashchange', leerInvitacion);
 try { if (localStorage.getItem('lacarrera_local_v1') && !G) { localStorage.removeItem('lacarrera_local_v1'); S.aviso = 1 } } catch { }
 (async () => {
-  let srv = null; if (location.protocol !== 'file:') try { const r = await fetch('/api/hora', { credentials: 'same-origin' }); if (r.ok) srv = await r.json() } catch { }
+  // En la página publicada el juego es siempre online: si el servidor no contesta, se reintenta (nunca pasa a modo local).
+  const publicado = /(^|\.)laplantilla\.net\.ar$|\.workers\.dev$/.test(location.hostname);
+  const hora = async () => { try { const r = await fetch('/api/hora', { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) return await r.json() } catch { } return null };
+  let srv = null; if (location.protocol !== 'file:') for (let i = 0; i < (publicado ? 3 : 1) && !(srv && srv.inicio); i++) { if (i) await new Promise(r => setTimeout(r, 1500)); srv = await hora() }
+  if (publicado && !(srv && srv.inicio)) { document.getElementById('app').innerHTML = '<div class="wrap" style="padding-block:40px"><h1>La Plantilla</h1><p>No pudimos conectarnos con el servidor. Revisá tu internet y probá de nuevo.</p><button class="pri" onclick="location.reload()">Reintentar</button></div>'; return }
   if (srv && srv.inicio) { await entrarOnline(); await leerInvitacion() }
   else { await leerInvitacion(); render(); if (S.aviso) toast('Hubo cambios grandes en el juego: la partida de prueba anterior se borró.') }
   window.__lc = 1;

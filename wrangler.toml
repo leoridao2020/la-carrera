@@ -8,6 +8,7 @@ compatibility_date = "2025-06-01"
 directory = "./publico"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]   # la API siempre la contesta el Worker, nunca la página
 
 [[durable_objects.bindings]]
 name = "LIGA"
