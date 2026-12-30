@@ -29,11 +29,15 @@ export class Liga extends DurableObject {
   hora(n) { return this.inicio + (n - 1) * M.DAY }
   // Juega lo que corresponda según la hora y deja programada la próxima alarma. Junta los avisos nuevos.
   async alDia() {
+    if (this.enCurso) return false; this.enCurso = true; // nunca dos veces a la vez (los otros países pueden preguntar mientras tanto)
+    try { return await this.alDia0() } finally { this.enCurso = false }
+  }
+  async alDia0() {
     const L = this.L, now = Date.now(), antes = new Set(L.news), avisos = [];
     let cambio = false;
     for (let i = 0; i < 500; i++) {
       const t = this.hora(L.total + 1);
-      if (L.medio) { if (now >= L.ult.t2) { M.segundoTiempo(L); cambio = true; continue } break }
+      if (L.medio) { if (now >= L.ult.t2) { if (M.OFERTAS_K.includes(L.ult.k) && Object.keys(L.hum).length) L._ext = await this.extranjeros(); M.segundoTiempo(L); delete L._ext; cambio = true; continue } break }
       if (M.copaToca(L) && now >= t - M.COPA_ANTES) { M.jugarCopa(L, t - M.COPA_ANTES, VEL); cambio = true; continue }
       if (now >= t) {
         M.jugarFecha(L, t, VEL, t + HT_MS); cambio = true;
@@ -83,6 +87,18 @@ export class Liga extends DurableObject {
   async darEdicion(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.darEdicion(this.L, o.uid); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
   // El creador del juego le saca el club a un DT (pago devuelto).
   async quitarClub(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.quitarClub(this.L, o.uid, o.cid, o.motivo); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
+  // Ofertas del exterior: resumen de este país y de los demás (se pide solo en las fechas con ofertas).
+  async resumen(o) { await this.preparar(o); return M.resumenMercado(this.L) }
+  async extranjeros() {
+    const L = this.L; if (this.ext && this.ext.t === L.total) return this.ext.d;
+    const otros = M.PAISES.map(p => p.id).filter(co => co !== L.co);
+    const d = (await Promise.all(otros.map(co => this.env.LIGA.get(this.env.LIGA.idFromName(co)).resumen({ co, inicio: this.inicio, seed: L.seed }).catch(() => null)))).filter(Boolean);
+    this.ext = { t: L.total, d }; return d;
+  }
+  // Pase al exterior: el servidor primero pregunta al país de destino, después saca al jugador de acá y lo hace llegar allá.
+  async puedeLlegar(o) { await this.preparar(o); return M.puedeLlegar(this.L, o.uid, o.of) }
+  async salir(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.salirPais(this.L, o.uid, o.id); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
+  async llegar(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.llegarPais(this.L, o.pack, o.of, o.vuelve); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
   // Para probar: adelantar el reloj de este país (solo si el servidor está en modo prueba).
   async adelantar(o) { await this.preparar(o); this.inicio -= o.ms; this.guardar(); await this.alDia(); return this.v }
 }

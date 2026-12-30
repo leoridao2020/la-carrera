@@ -193,6 +193,17 @@ document.addEventListener('submit', async ev => {
   i.value = ''; const r = await api('/api/chat', { rol: rol(), txt }); if (r.err) toast(r.err, 1); traerChat();
 });
 
+// Pase al exterior: el jugador se muda a la liga de otro país.
+async function paseExterior(id) {
+  const h = yo(), o = h && h.ofertas.find(x => x.id === id); if (!o) return;
+  const de = G.jug.pais;
+  if (ONLINE()) { const r = await api('/api/pase', { id }); if (r.err) return toast(r.err, 1); G.jug.pais = r.pais; NET.roles.jug = r.pais; await Promise.all([bajarLiga(r.pais, true), bajarLiga(de, true)]); S.view = 'inicio'; toast(r.msg); render(); return }
+  if ((G.dt && G.dt.pais === o.co) || (G.ay && G.ay.pais === o.co)) return toast(`No podés ir a jugar a ${M.PX[o.co].n}: ahí sos DT o ayudante.`, 1);
+  const A = LJ(), B = G.ligas[o.co], v = M.puedeLlegar(B, h.uid, o); if (v.err) return toast(v.err, 1);
+  const sa = M.salirPais(A, h.uid, id); if (sa.err) return toast(sa.err, 1);
+  const r = M.llegarPais(B, sa.pack, sa.o); G.jug.pais = o.co; guardar(); S.view = 'inicio'; toast(r.msg); render();
+}
+
 function guardar() { if (G && G.online) return; try { localStorage.setItem(KEY, JSON.stringify(G)) } catch (e) { toast('No se pudo guardar la partida en este navegador.', 1) } }
 function cargar() { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); if (x && x.v === 2 && x.ligas) return x } catch { } return null }
 function nuevoMundo() {
@@ -230,7 +241,8 @@ function botsJuegan(Lg) { // jugadores de prueba: simulan personas que entran to
 const HT_MS = 10 * 60000, HT_RAPIDO = 45 * VEL_RAPIDA + 5 * 60000;
 function jugarUna(t, vel, t2) { Object.values(G.ligas).forEach(Lg => { botsJuegan(Lg); M.jugarFecha(Lg, t, vel, t2) }) }
 const cerrarTiempos = () => {
-  const ligas = Object.values(G.ligas); ligas.forEach(Lg => M.segundoTiempo(Lg));
+  const ligas = Object.values(G.ligas), ext = ligas.some(Lg => Lg.medio && M.OFERTAS_K.includes(Lg.ult.k) && Object.keys(Lg.hum).length) ? ligas.map(M.resumenMercado) : null;
+  ligas.forEach(Lg => { if (ext) Lg._ext = ext; M.segundoTiempo(Lg); delete Lg._ext });
   const A = ligas[0]; if (A.f === 0 && A.temp > 1 && (G.copa || 0) < A.temp - 1) { M.copaSelecciones(ligas, A.temp - 1); G.copa = A.temp - 1 }
 };
 const algunaLiga = () => Object.values(G.ligas)[0];
@@ -456,7 +468,7 @@ function vistaInicio(Lg) {
       <div class="train">${M.ATR[h.pos].map(([k2, n]) => `<button data-act="entrenar" data-atr="${k2}">${n}<small>+${dec(M.ganancia(h, k2, Lg), 2)}</small></button>`).join('')}
       <button data-act="descansar">Descansar<small>+${M.recupera(h)} de energía · hoy no jugás</small></button></div>
       ${h.en < 35 ? '<p class="badc" style="margin-top:8px">Estás muy cansado: entrenar rinde la mitad. Podés descansar, pero esta noche no jugarías. Los masajes y el nutricionista ayudan.</p>' : ''}`;
-  const ofs = h.ofertas.length ? `<div class="card" style="border-color:var(--acc)"><h3>📩 Ofertas de otros clubes</h3>${h.ofertas.map(o => { const oc = Lg.clubs[o.c], D = o.dt && Lg.dts[o.dt]; return `<div class="it"><div>${clubTxt(Lg, o.c)} <span class="mut">· ${M.DIVS[oc.dv]} · ${D ? `DT: ${esc(D.nombre)}` : 'club de la IA'} · ${plural(M.humanosEn(Lg, o.c), 'persona', 'personas')} en el plantel</span><br>Sueldo: <b>${fm(o.s)}</b> por fecha${o.anios ? ` · contrato por ${plural(o.anios, 'temporada', 'temporadas')}` : ''} <span class="mut">(hoy cobrás ${fm(h.sueldo)}) · vence en la fecha ${o.hasta}${o.cla ? ` · paga tu cláusula de ${fm(o.cla)}` : ''}</span></div><div class="row"><button class="pri sm" data-act="aceptar" data-id="${o.id}">Aceptar</button><button class="sm no" data-act="rechazar" data-id="${o.id}">Rechazar</button></div></div>` }).join('')}</div>` : '';
+  const ofs = h.ofertas.length ? `<div class="card" style="border-color:var(--acc)"><h3>📩 Ofertas de otros clubes</h3>${h.ofertas.map(o => { const oc = o.co ? null : Lg.clubs[o.c], D = o.dt && Lg.dts[o.dt], tt = { arriba: '⬆️ Club más grande', igual: '↔️ De tu nivel', abajo: '⬇️ Más chico: titular seguro' }[o.t]; return `<div class="it"><div>${tt ? `<span class="chip" style="font-size:12px">${tt}</span> ` : ''}${o.co ? `<span class="chip y" style="font-size:12px">🌎 Del exterior</span><br><b>${M.PX[o.co].f} ${esc(o.n)}</b> <span class="mut">· ${M.PX[o.co].n} · ${M.DIVS[o.dv]} · club de la IA · te mudás de país</span>` : `${clubTxt(Lg, o.c)} <span class="mut">· ${M.DIVS[oc.dv]} · ${D ? `DT: ${esc(D.nombre)}` : 'club de la IA'} · ${plural(M.humanosEn(Lg, o.c), 'persona', 'personas')} en el plantel</span>`}<br>Sueldo: <b>${fm(o.s)}</b> por fecha${o.anios ? ` · contrato por ${plural(o.anios, 'temporada', 'temporadas')}` : ''} <span class="mut">(hoy cobrás ${fm(h.sueldo)}) · vence en la fecha ${o.hasta}${o.cla ? ` · paga tu cláusula de ${fm(o.cla)}` : ''}</span></div><div class="row"><button class="pri sm" data-act="aceptar" data-id="${o.id}">Aceptar</button><button class="sm no" data-act="rechazar" data-id="${o.id}">Rechazar</button></div></div>` }).join('')}</div>` : '';
   const u = h.ultimo, ult = Lg.ult && Lg.ult.partidos.find(m => m.xi[0].includes(p.id) || m.xi[1].includes(p.id) || m.h === c.id || m.a === c.id);
   const mis = Lg.news.filter(x => x.u === h.uid).slice(0, 6), live = enVivo(Lg);
   const libre = h.libre ? `<div class="card" style="border-color:var(--ok)"><h3>🔓 Podés irte gratis</h3><p class="mut">Estuviste ${M.BANCO_MAX} fechas seguidas en el banco aunque entrenaste. Si querés, te vas a otro club de tu división sin pagar la cláusula.</p><button class="pri" data-act="irme">Irme a otro club</button></div>` : '';
@@ -1046,7 +1058,7 @@ document.addEventListener('click', ev => {
   if (a === 'descansar') return hacer({ t: 'descansar' });
   if (a === 'comprar') return hacer({ t: 'comprar', id: b.dataset.id });
   if (a === 'cancelar') return hacer({ t: 'cancelar', cat: b.dataset.cat });
-  if (a === 'aceptar') { const id = b.dataset.id; preguntar('¿Seguro que querés aceptar esta oferta? Te vas de tu club.', () => hacer({ t: 'aceptar', id })); return }
+  if (a === 'aceptar') { const id = b.dataset.id, o = yo().ofertas.find(x => x.id === id); if (o && o.co) { preguntar(`¿Te vas a jugar a ${M.PX[o.co].f} ${M.PX[o.co].n}? Dejás tu club y tu liga, y seguís tu carrera en ${o.n}.`, () => paseExterior(id)); return } preguntar('¿Seguro que querés aceptar esta oferta? Te vas de tu club.', () => hacer({ t: 'aceptar', id })); return }
   if (a === 'rechazar') return hacer({ t: 'rechazar', id: b.dataset.id });
   if (a === 'irme') { preguntar('¿Te vas gratis a otro club de tu división?', () => hacer({ t: 'irme' })); return }
   if (a === 'comprarClub' && ONLINE()) { const c = LD().clubs[+b.dataset.cid], act = miClubDT(); preguntar(NET.beta ? `Comprar ${c.n}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nDurante la prueba del juego no se cobra nada.` : `Comprar ${c.n} por US$ ${M.PRECIO_USD[c.dv]}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nTe llevamos a Mercado Pago para pagar.`, () => pagarOnline('club', { cid: c.id }, `¡Compraste ${c.n}!`)); return }

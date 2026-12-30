@@ -206,6 +206,21 @@ export default {
         if (r.ok) { await env.DB.prepare('INSERT INTO roles (uid, rol, pais, creado) VALUES (?, ?, ?, ?)').bind(uid, papel, pais, Date.now()).run(); olvidarLiga(ctx, pais) }
         return J(r);
       }
+      // ---- pase al exterior (el jugador se muda de un país a otro) ----
+      if (p === '/api/pase' && met === 'POST') {
+        const b = await leerJSON(req), rs = await roles(env, uid), de = rs.jug; if (!de) return err('No tenés jugador.');
+        const L = await ligaObj(env, ctx, de, true), h = L.hum[uid], of = h && h.ofertas.find(x => x.id === b.id);
+        if (!of || !of.co || !PAISES.has(of.co)) return err('Esa oferta ya no está.');
+        if (rs.dt === of.co || rs.ay === of.co) return err(`No podés ir a jugar a ${M.PX[of.co].n}: ahí sos DT o ayudante.`);
+        const A = liga(env, de), B = liga(env, of.co), bA = await base(env, de), bB = await base(env, of.co);
+        const v = await B.puedeLlegar({ ...bB, uid, of }); if (v.err) return J(v);
+        const sa = await A.salir({ ...bA, uid, id: of.id }); if (sa.err) return J(sa);
+        const ll = await B.llegar({ ...bB, pack: sa.pack, of: sa.o });
+        if (ll.err) { await A.llegar({ ...bA, pack: sa.pack, of: { c: sa.pack.vc }, vuelve: 1 }); return J(ll) } // si algo falló, vuelve a su club
+        await env.DB.prepare("UPDATE roles SET pais = ? WHERE uid = ? AND rol = 'jug'").bind(of.co, uid).run();
+        olvidarLiga(ctx, de); olvidarLiga(ctx, of.co);
+        return J({ ok: 1, msg: ll.msg, pais: of.co });
+      }
       if (p === '/api/accion' && met === 'POST') {
         const b = await leerJSON(req), rs = await roles(env, uid), pais = rs[b.rol];
         if (!pais || !b.a || typeof b.a !== 'object') return err('No tenés ese rol.');

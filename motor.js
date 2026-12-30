@@ -280,6 +280,7 @@ function accion(L, uid, a) {
   if (t === 'aceptar' || t === 'rechazar') {
     const o = h.ofertas.find(x => x.id === a.id); if (!o) return { err: 'Esa oferta ya no está.' };
     if (t === 'rechazar') { h.ofertas = h.ofertas.filter(x => x !== o); return { ok: 1, msg: 'Rechazaste la oferta.' } }
+    if (o.co && o.co !== L.co) return { err: 'Esa oferta es de otro país.', externo: 1 };
     return transferir(L, h, o);
   }
   if (t === 'irme') {
@@ -484,7 +485,7 @@ function accionDT(L, uid, a) {
   }
   if (t === 'ficharIA') {
     if (!mercadoAbierto(L)) return { err: 'El mercado de pases está cerrado.' };
-    const p = L.pl[a.pid]; if (!p || p.h || p.c === c.id) return { err: 'Ese jugador no está disponible.' };
+    const p = L.pl[a.pid]; if (!p || p.h || p.c === c.id || p.c < -1) return { err: 'Ese jugador no está disponible.' };
     if (p.c >= 0 && L.clubs[p.c].dt) return { err: 'Ese jugador es de un club con DT: no se puede comprar.' };
     if (p.c >= 0 && L.clubs[p.c].dv < c.dv) return { err: 'Ese jugador es de una división más alta: no quiere bajar.' };
     if (p.c < 0 && p.ov > nivelLibreMax(L, c)) return { err: 'Ese jugador libre es de un nivel más alto: espera ofertas de una división más alta.' };
@@ -801,22 +802,81 @@ function segundoTiempo(L) {
 const jugarFechaCompleta = (L, t, vel, t2) => { jugarFecha(L, t, vel, t2); return segundoTiempo(L) };
 
 // ===================== ofertas de otros clubes =====================
+// Ofertas para las personas que juegan: de clubes de la IA donde serías titular (tu nivel supera al peor
+// titular de tu puesto). Hay de todo: un club más grande, uno parecido, uno más chico (para jugar seguro)
+// y, si hay, uno de otro país (L._ext: resumen de los otros países, lo pone el servidor o el modo local).
+const OFERTAS_K = [10, MITAD, 29, NFECHAS];
 function ofertas(L, cuando, filtro) {
+  const pos = {}; L.divs.forEach((ids, d) => tabla(L, d).forEach((x, i) => pos[x.id] = i));
   Object.values(L.hum).forEach(h => {
     if (h.ult < L.total - 2) return; // solo para los que están jugando
     if (filtro && !filtro(h)) return;
-    const rep = !!h.it.rep; // con representante: una oferta más y sueldos un 15% más altos
+    const rep = !!h.it.rep, cupo = rep ? 4 : 3; // con representante: una oferta más y sueldos un 15% más altos
     const p = L.pl[h.pid], mio = L.clubs[p.c], nv = nivelEf(L, p), r = rng(L.seed, 'of', L.temp, L.total, h.uid);
-    const pos = {}; L.divs.forEach((ids, d) => tabla(L, d).forEach((x, i) => pos[x.id] = i));
-    const c = L.clubs.filter(c => !c.dt && c.id !== mio.id && (c.dv === mio.dv - 1 || c.dv === mio.dv)).map(c => {
+    const tipo = (dv, ps) => dv < mio.dv || (dv === mio.dv && ps < pos[mio.id]) ? 'arriba' : dv > mio.dv || ps > pos[mio.id] + 5 ? 'abajo' : 'igual';
+    const locales = L.clubs.filter(c => !c.dt && c.id !== mio.id && Math.abs(c.dv - mio.dv) <= 1).map(c => {
       const xi = alineacion(L, c.id).xi.map(i => L.pl[i]).filter(x => x.pos === p.pos && !x.h);
       const peor = xi.sort((a, b) => a.ov - b.ov)[0]; if (!peor || peor.ov > nv - 1.5) return null;
-      if (c.dv === mio.dv && pos[c.id] >= pos[mio.id]) return null;
-      return { c, sc: (c.dv < mio.dv ? 1000 : 0) + humanosEn(L, c.id) * 60 + (NCLUB - pos[c.id]) + r() };
-    }).filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, rep ? 4 : 3);
-    h.ofertas = h.ofertas.filter(o => o.dt).concat(c.map(({ c }, i) => ({ id: `${L.temp}-${L.total}-${i}`, c: c.id, s: Math.max(h.sueldo, Math.round(salario(L, c.dv, nv) * (1 + r() * .2) * (rep ? 1.15 : 1) / 50) * 50), hasta: L.total + 3 })));
-    if (h.ofertas.length) noticia(L, `${cuando === 'rep' ? 'Tu representante te consiguió ofertas. ' : ''}Tenés ${h.ofertas.length} oferta${h.ofertas.length > 1 ? 's' : ''} de otros clubes. Tenés 3 días para decidir.`, h.uid);
+      const t = tipo(c.dv, pos[c.id]);
+      return { c: c.id, dv: c.dv, t, sc: (t === 'abajo' ? -c.dv * 100 - pos[c.id] : -c.dv * 100 + (NCLUB - pos[c.id])) + humanosEn(L, c.id) * 60 + r() };
+    }).filter(Boolean).sort((a, b) => b.sc - a.sc);
+    const ext = (L._ext || []).filter(S => S && S.co !== L.co).flatMap(S => S.clubs.filter(k => !k.dt && Math.abs(k.dv - mio.dv) <= 1 && k.peor[p.pos] != null && k.peor[p.pos] <= nv - 1.5)
+      .map(k => ({ co: S.co, c: k.id, n: k.n, sh: k.sh, dv: k.dv, t: k.dv < mio.dv ? 'arriba' : k.dv > mio.dv ? 'abajo' : 'igual', sc: -k.dv * 100 + (NCLUB - k.pos) + r() * 40 }))).sort((a, b) => b.sc - a.sc);
+    const elegidos = [], usar = x => { if (x && elegidos.length < cupo && !elegidos.includes(x)) elegidos.push(x) };
+    usar(locales.find(x => x.t === 'arriba')); usar(ext[0]); usar(locales.find(x => x.t === 'abajo')); usar(locales.find(x => x.t === 'igual'));
+    locales.forEach(usar);
+    h.ofertas = h.ofertas.filter(o => o.dt).concat(elegidos.map((x, i) => {
+      const o = { id: `${L.temp}-${L.total}-${i}`, c: x.c, t: x.t, s: Math.max(h.sueldo, Math.round(salario(L, x.dv, nv) * (1 + r() * .2) * (rep ? 1.15 : 1) / 50) * 50), hasta: L.total + 3 };
+      if (x.co) Object.assign(o, { co: x.co, n: x.n, sh: x.sh, dv: x.dv });
+      return o;
+    }));
+    const n = h.ofertas.length, afuera = elegidos.some(x => x.co);
+    if (n) noticia(L, `${cuando === 'rep' ? 'Tu representante te consiguió ofertas. ' : ''}Tenés ${n} oferta${n > 1 ? 's' : ''} de otros clubes${afuera ? ' (¡una del exterior!)' : ''}. Tenés 3 días para decidir.`, h.uid);
   });
+}
+// Resumen de este país para las ofertas del exterior: de cada club, la división, el puesto en la tabla y el peor titular de cada puesto.
+function resumenMercado(L) {
+  const pos = {}; L.divs.forEach((ids, d) => tabla(L, d).forEach((x, i) => pos[x.id] = i));
+  return { co: L.co, total: L.total, clubs: L.clubs.map(c => {
+    const xi = alineacion(L, c.id).xi.map(i => L.pl[i]).filter(x => !x.h), peor = {};
+    POS.forEach(q => { const v = xi.filter(x => x.pos === q).map(x => x.ov); if (v.length) peor[q] = Math.round(Math.min(...v) * 10) / 10 });
+    return { id: c.id, n: c.n, sh: c.sh, dv: c.dv, dt: c.dt ? 1 : 0, pos: pos[c.id], peor };
+  }) };
+}
+// Pase al exterior, en dos pasos (cada país es una liga aparte): salirPais en el país de origen y llegarPais en el de destino.
+function salirPais(L, uid, oid) {
+  const h = L.hum[uid]; if (!h) return { err: 'No tenés jugador en este país.' };
+  if (L.medio) return { err: 'Esperá a que termine el partido para firmar.' };
+  const o = h.ofertas.find(x => x.id === oid && x.co); if (!o) return { err: 'Esa oferta ya no está.' };
+  if (o.hasta < proxima(L)) return { err: 'La oferta se venció.' };
+  const p = L.pl[h.pid], vieja = L.clubs[p.c], cla = vieja.dt && contratoVigente(L, h) && !h.libre ? clausula(h) : 0;
+  if (cla) vieja.caja += cla; // la cláusula la paga el club de afuera
+  vieja.pl = vieja.pl.filter(i => i !== p.id); if (vieja.xi) vieja.xi = vieja.xi.filter(i => i !== p.id);
+  if (!vieja.dt) reemplazoIA(L, vieja, p.pos);
+  p.c = -2; p.h = null; delete L.hum[uid]; // se fue del país: ya no juega acá
+  noticia(L, `Pase al exterior: ${h.nombre} deja ${vieja.n} y se va a ${o.n} (${PX[o.co].f} ${PX[o.co].n}).`);
+  if (vieja.dt) noticia(L, `${h.nombre} se fue al exterior${cla ? ` (la caja cobró la cláusula de ${cla})` : ''}.`, vieja.dt);
+  return { ok: 1, pack: { h, ov: p.ov, les: p.les || 0, de: vieja.n, dco: L.co, vc: vieja.id, cla }, o };
+}
+function puedeLlegar(L, uid, o) {
+  const c = L.clubs[o.c]; if (!c) return { err: 'Ese club no existe.' };
+  if (L.hum[uid]) return { err: 'Ya tenés un jugador en ese país.' };
+  if (c.dt) return { err: `${c.n} ahora tiene DT: la oferta ya no vale.` };
+  if (L.medio) return { err: 'Esperá a que termine el partido para firmar.' };
+  return { ok: 1 };
+}
+function llegarPais(L, pack, o, vuelve) {
+  const h = pack.h, c = L.clubs[o.c];
+  if (!vuelve) { const v = puedeLlegar(L, h.uid, o); if (v.err) return v }
+  const p = { id: L.pl.length, n: h.nombre, pos: h.pos, ov: pack.ov, c: c.id, les: pack.les, g: 0, as: 0, h: h.uid };
+  L.pl.push(p); h.pid = p.id;
+  if (!c.dt) { const ai = c.pl.map(i => L.pl[i]).filter(x => !x.h && x.pos === p.pos).sort((a, b) => a.ov - b.ov || a.id - b.id)[0]; if (ai) { c.pl = c.pl.filter(i => i !== ai.id); ai.c = -1 } }
+  c.pl.push(p.id); L.hum[h.uid] = h; ponerDorsal(L, h, c);
+  if (vuelve) return { ok: 1 };
+  h.sueldo = o.s; h.ofertas = []; h.contrato = { hasta: L.temp }; h.libre = 0; h.banco = 0;
+  h.hist.push({ n: L.total, temp: L.temp, t: `Pase al exterior: de ${pack.de} (${PX[pack.dco].n}) a ${c.n} (${PX[L.co].n}, ${DIVS[c.dv]})${pack.cla ? `, con una cláusula de ${pack.cla}` : ''}.` });
+  noticia(L, `Llega del exterior: ${h.nombre} firma con ${c.n}.`, h.uid);
+  return { ok: 1, msg: `¡Firmaste con ${c.n} (${PX[L.co].f} ${PX[L.co].n})! Nuevo sueldo: ${o.s} por fecha.` };
 }
 
 // ===================== Copa nacional =====================
@@ -992,7 +1052,7 @@ function censurar(txt) {
 const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
 
 const API = {
-  darEdicion, quitarClub, censurar, tieneLink,
+  darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
