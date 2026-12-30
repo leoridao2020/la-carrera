@@ -68,10 +68,23 @@ async function entregar(env, pago, mpId) {
   await avisar(env, [{ uid: pago.uid, txt: r.ok ? `✅ Pago aprobado: ${r.msg}` : `⚠️ No se pudo entregar tu compra (${r.err}).${estado === 'devuelto' ? ' Te devolvimos la plata.' : ' Escribinos para devolverte la plata.'}` }]);
   return estado;
 }
-async function revisarPago(env, mpId) {
-  const p = await mp(env, '/v1/payments/' + mpId); if (p.status !== 'approved') return null;
-  const pago = await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(String(p.external_reference)).first();
-  return pago ? entregar(env, pago, String(p.id)) : null;
+async function revisarPago(env, mpId, ctx) {
+  const p = await mp(env, '/v1/payments/' + mpId);
+  const pago = await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(String(p.external_reference)).first(); if (!pago) return null;
+  if (p.status === 'approved') return entregar(env, pago, String(p.id));
+  // Si el pago se devolvió o se canceló en Mercado Pago (también un contracargo), el club deja de ser suyo.
+  if (['refunded', 'charged_back', 'cancelled'].includes(p.status) && pago.estado === 'entregado') return quitarPorPago(env, pago, 'se devolvió el pago', ctx);
+  return null;
+}
+async function quitarPorPago(env, pago, motivo, ctx) {
+  let r = { ok: 1, msg: 'Era una edición del club: no hay club para sacar.' };
+  if (pago.tipo === 'club') {
+    const rs = await roles(env, pago.uid), pais = rs[pago.rol], datos = JSON.parse(pago.datos);
+    r = pais ? await liga(env, pais).quitarClub({ ...(await base(env, pais)), uid: pago.uid, cid: datos.cid, motivo }) : { err: 'Esa persona ya no es DT.' };
+    if (r.ok) { if (ctx) olvidarLiga(ctx, pais); await avisar(env, [{ uid: pago.uid, txt: `⚠️ Tu pago del club se devolvió, así que el club volvió a la IA.` }]) }
+  }
+  await env.DB.prepare('UPDATE pagos SET estado = ?, actualizado = ? WHERE id = ?').bind('devuelto', Date.now(), pago.id).run();
+  return r;
 }
 
 export default {
@@ -109,7 +122,7 @@ export default {
       if (p === '/api/mp') { // aviso de Mercado Pago (webhook)
         if (!env.MP_TOKEN) return J({ ok: 1 });
         const b = met === 'POST' ? await leerJSON(req) : {}, id = (b.data && b.data.id) || url.searchParams.get('data.id') || url.searchParams.get('id');
-        if (id && (b.type === 'payment' || url.searchParams.get('type') === 'payment' || url.searchParams.get('topic') === 'payment')) ctx.waitUntil(revisarPago(env, id).catch(() => null));
+        if (id && (b.type === 'payment' || url.searchParams.get('type') === 'payment' || url.searchParams.get('topic') === 'payment')) ctx.waitUntil(revisarPago(env, id, ctx).catch(() => null));
         return J({ ok: 1 });
       }
       if (p === '/api/tribuna' && met === 'GET') {
@@ -147,6 +160,22 @@ export default {
         const rs = await roles(env, uid), quien = Object.entries(rs).map(([r, co]) => `${{ jug: 'jugador', dt: 'DT', ay: 'ayudante' }[r]} en ${M.PX[co] ? M.PX[co].n : co}`).join(', ') || 'sin personaje';
         await env.DB.prepare('INSERT INTO sugerencias (uid, txt, quien, ts) VALUES (?, ?, ?, ?)').bind(uid, txt, quien, Date.now()).run();
         return J({ ok: 1, msg: '¡Gracias! Tu sugerencia le llegó al creador del juego.' });
+      }
+      // ---- pagos (solo el creador del juego) ----
+      if (p.startsWith('/api/admin/')) {
+        const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first();
+        if (!u || !esAdmin(env, u.email)) return err('Solo el creador del juego puede ver esto.', 403);
+        if (p === '/api/admin/pagos' && met === 'GET') {
+          const filas = (await env.DB.prepare("SELECT p.id, p.uid, p.rol, p.tipo, p.datos, p.monto, p.moneda, p.estado, p.mp_id, p.ts, u.email, r.pais FROM pagos p LEFT JOIN usuarios u ON u.uid = p.uid LEFT JOIN roles r ON r.uid = p.uid AND r.rol = p.rol WHERE p.estado != 'pendiente' OR p.ts > ? ORDER BY p.ts DESC LIMIT 100").bind(Date.now() - 2 * M.DAY).all()).results;
+          const ligas = {}; for (const f of filas) if (f.pais && !ligas[f.pais]) ligas[f.pais] = await ligaObj(env, ctx, f.pais, true);
+          return J({ ok: 1, lista: filas.map(f => { const d = JSON.parse(f.datos || '{}'), L = ligas[f.pais], c = L && d.cid != null ? L.clubs[d.cid] : null, D = L && L.dts[f.uid];
+            return { id: f.id, mp: f.mp_id, tipo: f.tipo, estado: f.estado, monto: f.monto, moneda: f.moneda, ts: f.ts, email: f.email, pais: f.pais, club: c ? c.n : null, dt: D ? D.nombre : null, dueno: !!(c && D && D.club === c.id && f.rol === 'dt') } }) });
+        }
+        if (p === '/api/admin/quitarClub' && met === 'POST') {
+          const b = await leerJSON(req), pago = await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(String(b.id || '')).first();
+          if (!pago) return err('No encontré ese pago.'); if (pago.tipo !== 'club') return err('Ese pago es de una edición, no de un club.');
+          return J(await quitarPorPago(env, pago, 'se devolvió el pago', ctx));
+        }
       }
       if (p.startsWith('/api/sugerencias')) {
         const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first();

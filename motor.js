@@ -378,6 +378,13 @@ function soltarClub(L, D, c, txt) {
   c.dt = null; c.ay = []; c.inv = null; c.xi = null; c.venta = null; D.club = null; D.hist.push({ n: L.total, temp: L.temp, t: txt }); noticia(L, `${D.nombre}: ${txt}`, D.uid);
 }
 
+// El creador del juego le saca el club a un DT (por ejemplo, si se devolvió el pago). Solo si sigue siendo dueño de ese club.
+function quitarClub(L, uid, cid, motivo) {
+  const D = L.dts && L.dts[uid]; if (!D || D.rol === 'ay') return { err: 'Esa persona no es DT en este país.' };
+  if (D.club !== cid) return { err: 'Esa persona ya no es dueña de ese club.' };
+  const c = L.clubs[cid], n = c.n; soltarClub(L, D, c, `Perdió ${n}: ${motivo || 'se devolvió el pago'}.`);
+  return { ok: 1, msg: `Listo: ${D.nombre} ya no es dueño de ${n}. El club vuelve a la IA.` };
+}
 function crearDT(L, uid, d) {
   L.dts = L.dts || {};
   if (L.dts[uid]) return { err: 'Ya sos DT en este país.' };
@@ -977,7 +984,7 @@ function censurar(txt) {
 const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
 
 const API = {
-  censurar, tieneLink,
+  quitarClub, censurar, tieneLink,
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,

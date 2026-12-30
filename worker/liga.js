@@ -80,6 +80,8 @@ export class Liga extends DurableObject {
   // Copa de Selecciones (la coordina el servidor con todos los países).
   async seleccionInfo(o) { await this.preparar(o); const L = this.L, s = M.seleccion(L); return { co: L.co, temp: L.temp, f: L.f, medio: !!L.medio, xi: s.xi, nivel: s.nivel, hecha: L.selec ? L.selec.temp : 0 } }
   async aplicarSeleccion(o) { await this.preparar(o); const antes = new Set(this.L.news); M.aplicarCopaSel(this.L, o.res, o.xi, o.nivel); this.guardar(); this.avisosNuevos(antes); return true }
+  // El creador del juego le saca el club a un DT (pago devuelto).
+  async quitarClub(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.quitarClub(this.L, o.uid, o.cid, o.motivo); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
   // Para probar: adelantar el reloj de este país (solo si el servidor está en modo prueba).
   async adelantar(o) { await this.preparar(o); this.inicio -= o.ms; this.guardar(); await this.alDia(); return this.v }
 }
