@@ -79,7 +79,14 @@ const ATR = {
 // Nivel medio de los jugadores de la IA por división, y sueldo base (por fecha) para un jugador de ese nivel.
 const MEDIA = [70, 46, 46, 46]; // Segunda, Tercera y Cuarta tienen el mismo nivel; Primera es mucho más fuerte
 const BASE = [15000, 2500, 1500, 1000];
-const NIVEL_INICIAL = 45;
+const NIVEL_INICIAL = 45, PUNTOS_INICIO = 5;
+// Número de camiseta al azar, sin repetir con las otras personas del club.
+function ponerDorsal(L, h, c) {
+  const usados = new Set(c.pl.map(i => L.pl[i]).filter(p => p.h && p.h !== h.uid).map(p => L.hum[p.h].dorsal));
+  if (h.dorsal && !usados.has(h.dorsal)) return;
+  const r = rng(L.seed, 'dorsal', h.uid, c.id), libres = []; for (let n = 1; n <= 99; n++) if (!usados.has(n)) libres.push(n);
+  h.dorsal = pick(libres, r);
+}
 
 // Tienda. Todo se paga con plata del juego.
 const TIENDA = [
@@ -158,13 +165,12 @@ function crearJugador(L, uid, d) {
   const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 28);
   if (nombre.length < 3) return { err: 'Poné un nombre de al menos 3 letras.' };
   if (!POS.includes(d.pos)) return { err: 'Elegí una posición.' };
+  // Todos los atributos arrancan en 45 y se reparten 5 puntos extra donde uno quiera.
   const atr = {}; ATR[d.pos].forEach(([k]) => atr[k] = NIVEL_INICIAL);
-  const fuerte = atr[d.fuerte] != null ? d.fuerte : ATR[d.pos][0][0];
-  // Punto fuerte: +6 en ese atributo y -1,5 en los otros cuatro (el nivel sigue en 45).
-  Object.keys(atr).forEach(k => atr[k] = k === fuerte ? NIVEL_INICIAL + 6 : NIVEL_INICIAL - 1.5);
+  let quedan = PUNTOS_INICIO; Object.keys(atr).forEach(k => { const n = cl(Math.floor(+((d.extra || {})[k]) || 0), 0, quedan); atr[k] += n; quedan -= n });
   const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
   const h = {
-    uid, nombre, pos: d.pos, dorsal: cl(Math.floor(+d.dorsal || 10), 1, 99), look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) },
+    uid, nombre, pos: d.pos, dorsal: 0, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) },
     atr, en: 100, plata: 1000, sueldo: 0, it: { pre: [] }, ult: proxima(L), ue: -1, contrato: { hasta: L.temp }, banco: 0, libre: 0, hoy: null, mas: 0, est: { pj: 0, g: 0, as: 0, cal: 0, fig: 0 }, hist: [], ofertas: [], tit: 0, alta: L.total, bot: !!d.bot
   };
   // El juego elige el club, en Tercera o Cuarta: el que ya tenga más personas y todavía tenga lugar de titular en esa posición
@@ -179,7 +185,7 @@ function crearJugador(L, uid, d) {
   // El jugador de la IA más flojo de esa posición deja el club (así el plantel sigue en 18).
   const ai = c.pl.map(i => L.pl[i]).filter(x => !x.h && x.pos === d.pos).sort((a, b) => a.ov - b.ov || a.id - b.id)[0];
   if (ai) { c.pl = c.pl.filter(i => i !== ai.id); ai.c = -1 }
-  c.pl.push(p.id); sync(L, h);
+  c.pl.push(p.id); sync(L, h); ponerDorsal(L, h, c);
   h.sueldo = salario(L, dv, nivel(h));
   h.hist.push({ n: L.total, temp: L.temp, t: `Debutó en ${c.n} (${DIVS[dv]} División).` });
   noticia(L, `${nombre} (${POSN[d.pos].toLowerCase()}) firmó con ${c.n}.`, uid);
@@ -253,7 +259,7 @@ function transferir(L, h, o) {
     if (ai) { nueva.pl = nueva.pl.filter(i => i !== ai.id); if (!vieja.dt) { ai.c = vieja.id; vieja.pl.push(ai.id); llega = ai } else ai.c = -1 }
   }
   if (!vieja.dt && !llega) reemplazoIA(L, vieja, p.pos);
-  nueva.pl.push(p.id); p.c = nueva.id;
+  nueva.pl.push(p.id); p.c = nueva.id; ponerDorsal(L, h, nueva);
   h.sueldo = o.s; h.ofertas = []; h.contrato = { hasta: L.temp + (o.anios || 1) - 1 }; h.libre = 0; h.banco = 0;
   h.hist.push({ n: L.total, temp: L.temp, t: `Pasó de ${vieja.n} a ${nueva.n} (${DIVS[nueva.dv]})${o.libre ? ' con el pase libre' : ''}${cla ? `, con una cláusula de ${cla}` : ''}.` });
   noticia(L, `Pase: ${h.nombre} deja ${vieja.n} y firma con ${nueva.n}.`, h.uid);
@@ -686,6 +692,17 @@ function segundoTiempo(L) {
     ['ent', 'nut'].forEach(cat => { const id = h.it[cat]; if (!id) return; const it = TX[id]; if (h.plata >= it.p) { h.plata -= it.p; gastos += it.p } else { delete h.it[cat]; noticia(L, `No te alcanzó la plata y se canceló: ${it.n}.`, h.uid) } });
     h.en = Math.min(100, h.en + 15);
     h.ultimo = { n, jugo: !!j, premio, det, gastos, sueldo: h.sueldo, les: p.les > 0 };
+    // Novedad con cómo jugó (o por qué no jugó).
+    const mm = j ? j[0] : partidos.find(x => x.h === p.c || x.a === p.c);
+    if (mm) {
+      const s = j ? j[1] : (mm.h === p.c ? 0 : 1), gf = s ? mm.ga : mm.gh, gc = s ? mm.gh : mm.ga, rival = L.clubs[s ? mm.h : mm.a];
+      let como;
+      if (j) {
+        const t = mm.tit[s].includes(p.id), f = mm.xi[s].includes(p.id), g = mm.st.g[p.id] || 0, as = mm.st.as[p.id] || 0, q = mm.ps && mm.ps[s] && mm.ps[s][p.id];
+        como = (t && f ? 'Jugaste los 90 minutos' : t ? 'Jugaste el primer tiempo' : 'Entraste en el segundo tiempo') + (q && q !== p.pos ? ` (fuera de tu puesto, de ${POSN[q].toLowerCase()})` : '') + ` · calificación ${String(mm.rat[p.id]).replace('.', ',')}` + (g ? ` · ${g} gol${g > 1 ? 'es' : ''}` : '') + (as ? ` · ${as} asistencia${as > 1 ? 's' : ''}` : '') + (mm.fig === p.id ? ' · ⭐ figura' : '');
+      } else como = p.les > 0 && !mm.les.some(x => x[0] === p.id) ? 'No jugaste: estabas lesionado' : !enCondiciones(L, h) ? 'No jugaste: ese día no entrenaste' : 'Fuiste suplente y no entraste';
+      noticia(L, `Fecha ${k}: ${gf > gc ? 'ganaron' : gf < gc ? 'perdieron' : 'empataron'} ${gf} a ${gc} contra ${rival.n}. ${como}.`, h.uid);
+    }
     if (j && j[0].les.some(([i]) => i === p.id)) noticia(L, `Te lesionaste: te perdés ${p.les - 1} fecha${p.les - 1 > 1 ? 's' : ''}. El kinesiólogo te puede recuperar antes.`, h.uid);
     h.ofertas = h.ofertas.filter(o => o.hasta >= n + 1);
     // Protección: si un DT deja en el banco a una persona que entrenó varias fechas seguidas, se puede ir gratis.
@@ -695,7 +712,7 @@ function segundoTiempo(L) {
     sync(L, h);
   });
   economia(L, partidos.map(m => ({ h: m.h, a: m.a, gh: m.gh, ga: m.ga, xi: m.tit })), n);
-  L.ult = { n, temp: L.temp, k, t: u.t, vel: u.vel, t2: u.t2, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.jug, tit: m.tit, rat: m.rat, fig: m.fig })) };
+  L.ult = { n, temp: L.temp, k, t: u.t, vel: u.vel, t2: u.t2, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.jug, tit: m.tit, en: m.xi, ps: m.ps, rat: m.rat, fig: m.fig })) };
   L.medio = 0; L.f = k; L.total = n;
   if (k === MITAD) ofertas(L, 'mitad');
   if (k === NFECHAS) finTemporada(L);
@@ -759,7 +776,7 @@ const proximaHora = ms => Math.ceil((ms - HORA_UTC * 36e5) / DAY) * DAY + HORA_U
 const debidas = (inicio, ms) => ms < inicio ? 0 : Math.floor((ms - inicio) / DAY) + 1;
 
 const API = {
-  VERSION: 2, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
+  VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
   TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, CAM_PREM, FORMA_PREM, SIM_PREM, PRECIO_EDIT_USD, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,

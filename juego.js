@@ -191,7 +191,7 @@ function render() {
 function buscarInvitacion(code) { if (!G) return null; for (const Lg of Object.values(G.ligas)) { const c = Lg.clubs.find(x => x.dt && x.inv && x.inv.code === code && x.inv.hasta >= Lg.total); if (c) return { Lg, c } } return null }
 function nuevoCrear(papel) {
   const otro = papel === 'dt' ? G && G.jug : G && G.dt, pais = M.PAISES.find(p => !otro || p.id !== otro.pais).id;
-  return { papel, pos: 'DEL', look: { piel: 1, pelo: 0, cpelo: 0, barba: 0 }, dorsal: 9, pais, nombre: '' };
+  return { papel, pos: 'DEL', look: { piel: 1, pelo: 0, cpelo: 0, barba: 0 }, extra: {}, pais, nombre: '' };
 }
 function vistaCrear() {
   if (!S.crear) S.crear = nuevoCrear(null);
@@ -219,7 +219,8 @@ function vistaCrear() {
      <button class="card pick" data-papel="jug"><span style="font-size:40px">⚽</span><h2>Ser jugador</h2><span class="mut">Entrás gratis en un club de Tercera o Cuarta. Entrenás todos los días para jugar, cobrás tu sueldo y vas subiendo con ofertas de clubes mejores.</span></button>
      <button class="card pick" data-papel="dt"><span style="font-size:40px">📋</span><h2>Ser DT</h2><span class="mut">Comprás un club de Segunda (US$ ${M.PRECIO_USD[1]}), Tercera o Cuarta (US$ ${M.PRECIO_USD[3]}). Elegís el equipo, fichás jugadores, manejás la caja y le ponés nombre, escudo y camiseta. La meta: llegar a Primera.</span></button>
     </div>${volver ? `<div class="row" style="margin-top:14px">${volver}</div>` : ''}</div>`;
-  const P = M.ATR[c.pos]; if (!P.find(x => x[0] === c.fuerte)) c.fuerte = P[0][0];
+  const P = M.ATR[c.pos]; c.extra = c.extra || {}; Object.keys(c.extra).forEach(k => { if (!P.find(x => x[0] === k)) delete c.extra[k] });
+  const usados = Object.values(c.extra).reduce((a, b) => a + b, 0), quedan = M.PUNTOS_INICIO - usados;
   const opt = (k, arr, cur, lab) => `<div><div class="lab">${lab}</div><div class="opts">${arr.map((n, i) => `<button class="${cur === i ? 'sel' : ''}" data-look="${k}" data-v="${i}">${n}</button>`).join('')}</div></div>`;
   const esJug = c.papel === 'jug';
   return `<div class="wrap" style="padding-block:24px 40px"><h1>${esJug ? 'Creá tu jugador' : 'Creá tu DT'}</h1>
@@ -230,11 +231,12 @@ function vistaCrear() {
     <label>Nombre<input id="cnom" maxlength="28" placeholder="${esJug ? 'Por ejemplo: Tomás Benítez' : 'Por ejemplo: Profe Ramírez'}" value="${esc(c.nombre || '')}"></label>
     <label>País (${esJug ? 'jugás' : 'dirigís'} en la liga de ese país)<select id="cpais">${M.PAISES.filter(p => !otro || p.id !== otro.pais).map(p => `<option value="${p.id}" ${c.pais === p.id ? 'selected' : ''}>${p.f} ${p.n}</option>`).join('')}</select></label>
     ${esJug ? `<div><div class="lab">Posición</div><div class="opts">${M.POS.map(p => `<button class="${c.pos === p ? 'sel' : ''}" data-cpos="${p}">${M.POSN[p]}</button>`).join('')}</div></div>
-    <div><div class="lab">Tu punto fuerte (empieza un poco más alto)</div><div class="opts">${P.map(([k, n]) => `<button class="${c.fuerte === k ? 'sel' : ''}" data-fuerte="${k}">${n}</button>`).join('')}</div></div>
-    <label>Número de camiseta<input id="cdor" type="number" min="1" max="99" value="${c.dorsal}" style="max-width:110px"></label>` : ''}
+    <div><div class="lab">Repartí ${M.PUNTOS_INICIO} puntos entre tus atributos · <b class="${quedan ? 'acc' : 'okc'}">te ${quedan === 1 ? 'queda' : 'quedan'} ${quedan}</b></div>
+     <div class="grid" style="gap:6px">${P.map(([k, n]) => { const v = c.extra[k] || 0; return `<div class="row" style="justify-content:space-between;gap:8px"><span>${n}</span><span class="row" style="gap:6px"><button class="sm" data-pto="${k}" data-d="-1" ${v ? '' : 'disabled'} aria-label="Sacar un punto a ${n}">−</button><b style="min-width:52px;text-align:center">${M.NIVEL_INICIAL + v}</b><button class="sm" data-pto="${k}" data-d="1" ${quedan ? '' : 'disabled'} aria-label="Sumar un punto a ${n}">+</button></span></div>` }).join('')}</div></div>
+    <p class="mut" style="margin:0;font-size:14px">El número de camiseta te lo da el club, al azar.</p>` : ''}
    </div>
    <div class="card grid" style="gap:14px">
-    <div class="row" style="justify-content:center">${avatar(c.look, '#ffd23f', '#0b2a1f', c.dorsal, 150, 0, !esJug)}</div>
+    <div class="row" style="justify-content:center">${avatar(c.look, '#ffd23f', '#0b2a1f', 0, 150, 0, !esJug)}</div>
     <div><div class="lab">Piel</div><div class="opts">${PIEL.map((col, i) => `<button class="sw ${c.look.piel === i ? 'sel' : ''}" style="background:${col}" data-look="piel" data-v="${i}" aria-label="Tono de piel ${i + 1}"></button>`).join('')}</div></div>
     ${opt('pelo', PELOS, c.look.pelo, 'Pelo')}
     <div><div class="lab">Color de pelo</div><div class="opts">${CPELO.map((col, i) => `<button class="sw ${c.look.cpelo === i ? 'sel' : ''}" style="background:${col}" data-look="cpelo" data-v="${i}" aria-label="Color de pelo ${i + 1}"></button>`).join('')}</div></div>
@@ -286,7 +288,7 @@ function vistaInicio(Lg) {
    <div class="card"><h3>Última fecha</h3>${u && ult ? `<p>${clubTxt(Lg, ult.h)} <b>${live ? '–' : ult.gh} - ${live ? '–' : ult.ga}</b> ${clubTxt(Lg, ult.a)}</p>
     ${live ? '<p><button class="pri" data-go="vivo">Ver en vivo</button></p>' : `<p class="mut">${u.jugo ? `Jugaste: calificación <b class="acc">${dec(ult.rat[p.id] || 0)}</b>${ult.fig === p.id ? ' · ⭐ figura' : ''}` : 'No jugaste.'}</p>
     <p class="mut">Cobraste ${fm(u.sueldo)}${u.premio ? ` + ${fm(u.premio)} de premios (${u.det.join(', ')})` : ''}${u.gastos ? ` · pagaste ${fm(u.gastos)} de gastos` : ''}.</p><button class="sm" data-go="vivo">Ver el partido</button>`}` : '<p class="mut">Todavía no jugaste ningún partido.</p>'}</div>
-   <div class="card"><h3>Novedades</h3>${mis.length ? `<ul class="news">${mis.map(x => `<li>${esc(conPesos(x.t))} <span class="mut">(fecha ${x.n})</span></li>`).join('')}</ul>` : '<p class="mut">Nada por ahora.</p>'}</div>
+   <div class="card"><h3>Novedades</h3>${mis.length ? `<ul class="news">${mis.map(x => `<li>${esc(conPesos(x.t))}${/^Fecha \d+:/.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`).join('')}</ul>` : '<p class="mut">Nada por ahora.</p>'}</div>
   </div>`;
 }
 
@@ -315,7 +317,20 @@ function vistaVivo(Lg) {
    <div style="margin-top:10px">${evs.length ? evs.map(e => `<div class="ev ${e[3] === pid || e[4] === pid ? 'yo' : ''} ${e[1] === 'gol' ? 'gol' : ''}"><span class="m">${e[0]}'</span><span>${evTxt(Lg, e, m)}</span></div>`).join('') : '<p class="mut">Arrancó el partido…</p>'}</div>
   </div>
   <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
-   ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>`;
+   ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>
+  ${equiposPartido(Lg, m, pid, F)}`;
+}
+// Los dos equipos del partido: quiénes están en la cancha (con su puesto) y quiénes en el banco.
+function equiposPartido(Lg, m, pid, F) {
+  const lado = s => {
+    const c = Lg.clubs[s ? m.a : m.h], en = (m.en || m.xi)[s], ps = (m.ps && m.ps[s]) || {}, jugaron = new Set(m.xi[s].concat(m.tit ? m.tit[s] : []));
+    const salieron = m.xi[s].filter(i => !en.includes(i)), banco = c.pl.filter(i => !jugaron.has(i) && !en.includes(i)).map(i => Lg.pl[i]).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos) || b.ov - a.ov);
+    const no = p => p.les > 0 ? ' · 🚑' : (p.h && !M.enCondiciones(Lg, Lg.hum[p.h]) && !m.en) ? ' · no entrenó' : '';
+    return `<div class="card"><h3 class="cl">${escudo(c, 26)} ${esc(c.n)}</h3>${cancha(Lg, en, pid, ps)}
+     ${salieron.length ? `<p class="mut" style="font-size:14px;margin:8px 0 0">Salieron: ${salieron.map(i => esc(Lg.pl[i].n)).join(', ')}</p>` : ''}
+     <div class="lab" style="margin-top:10px">Suplentes</div><div class="banco">${banco.map(p => `<div class="pc ${p.h ? 'h' : ''} ${p.id === pid ? 'yo' : ''}"><b>${apellido(p.n)}${p.h ? ' 👤' : ''}</b>${p.pos} · ${p.ov}${no(p)}</div>`).join('') || '<span class="mut">Sin suplentes.</span>'}</div></div>`;
+  };
+  return `<h3 style="margin:18px 0 10px">${F && !F.et && F.min <= 45 || (F && F.et) ? 'Cómo salieron a la cancha' : 'Los equipos'}</h3><div class="grid g2">${lado(0)}${lado(1)}</div>`;
 }
 // ===================== cancha para mover jugadores =====================
 // Tocá un jugador y después otro (o un lugar vacío, o el banco) para cambiarlos; en la compu también se pueden arrastrar.
@@ -567,7 +582,7 @@ function vistaDTCarrera(Lg) {
    <h3 style="margin-top:14px">Tu historia</h3><ul class="news">${D.hist.slice().reverse().map(x => `<li>${esc(conPesos(x.t))} <span class="mut">(temp. ${x.temp})</span></li>`).join('')}</ul></div>
   <div class="card"><h3>DTs de ${M.PX[Lg.co].f} ${M.PX[Lg.co].n}</h3><div class="scroll"><table><tr><th>DT</th><th>Club</th><th class="n">Títulos</th></tr>
    ${dts.map(({ x, c }) => `<tr class="${x.uid === D.uid ? 'me' : ''}"><td>${esc(x.nombre)}</td><td>${c ? clubTxt(Lg, c.id) + ` <span class="mut">${M.DIVS[c.dv]}</span>` : '<span class="mut">Sin club</span>'}</td><td class="n">${x.tit}</td></tr>`).join('')}</table></div>
-   <h3 style="margin-top:14px">Novedades</h3><ul class="news">${Lg.news.filter(x => x.u === D.uid).slice(0, 8).map(x => `<li>${esc(conPesos(x.t))} <span class="mut">(fecha ${x.n})</span></li>`).join('') || '<li class="mut">Nada por ahora.</li>'}</ul></div></div>`;
+   <h3 style="margin-top:14px">Novedades</h3><ul class="news">${Lg.news.filter(x => x.u === D.uid).slice(0, 8).map(x => `<li>${esc(conPesos(x.t))}${/^Fecha \d+:/.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`).join('') || '<li class="mut">Nada por ahora.</li>'}</ul></div></div>`;
 }
 
 function vistaAjustes(Lg) {
@@ -613,7 +628,7 @@ function crear() {
   const otro = c.papel === 'dt' ? G.jug : c.papel === 'jug' ? G.dt : null; if (otro && otro.pais === c.pais) { toast('Tenés que elegir otro país.', 1); return }
   const uid = ({ dt: 'dt-', ay: 'ay-' }[c.papel] || 'yo-') + Date.now().toString(36), Lg = G.ligas[c.pais];
   if (c.papel === 'jug') {
-    const r = M.crearJugador(Lg, uid, { nombre: c.nombre, pos: c.pos, fuerte: c.fuerte, look: c.look, dorsal: c.dorsal });
+    const r = M.crearJugador(Lg, uid, { nombre: c.nombre, pos: c.pos, extra: c.extra, look: c.look });
     if (r.err) { toast(r.err, 1); return }
     G.jug = { uid, pais: c.pais }; G.rol = 'jug'; S.view = 'inicio'; toast(`¡Firmaste con ${Lg.clubs[r.club].n}! Tu primera fecha es a las 22:00. Acordate de entrenar todos los días.`);
   } else if (c.papel === 'ay') {
@@ -658,7 +673,7 @@ document.addEventListener('click', ev => {
   if (b.dataset.go) { S.view = b.dataset.go; S.ligaCo = null; S.ligaDv = null; S.xiSel = null; S.edit = null; render(); window.scrollTo(0, 0); return }
   if (b.dataset.papel && !b.dataset.act) { S.crear = nuevoCrear(b.dataset.papel); render(); return }
   if (b.dataset.cpos) { leerCrear(); S.crear.pos = b.dataset.cpos; render(); return }
-  if (b.dataset.fuerte) { leerCrear(); S.crear.fuerte = b.dataset.fuerte; render(); return }
+  if (b.dataset.pto) { leerCrear(); const k = b.dataset.pto, e = S.crear.extra, tot = Object.values(e).reduce((x, y) => x + y, 0), d = +b.dataset.d; if (d > 0 && tot >= M.PUNTOS_INICIO) return; e[k] = Math.max(0, (e[k] || 0) + d); render(); return }
   if (b.dataset.look) { leerCrear(); S.crear.look[b.dataset.look] = +b.dataset.v; render(); return }
   if (b.dataset.dv) { S.ligaDv = +b.dataset.dv; render(); return }
   if (b.dataset.cdv) { leerEdit(); S.clubDv = +b.dataset.cdv; render(); return }
@@ -709,7 +724,7 @@ document.addEventListener('click', ev => {
     const Lg = L(), n0 = Object.keys(Lg.hum).length, mi = rol() === 'jug' ? Lg.pl[yo().pid].pos : null, r = M.rng(G.seed, 'bots', Lg.co, n0);
     for (let i = 0; i < 5; i++) {
       const pos = pick4(r, mi), nom = ['Juan', 'Mati', 'Nico', 'Facu', 'Santi', 'Lucho', 'Tomi', 'Fede', 'Agus', 'Rodri', 'Pato', 'Gonza'][Math.floor(r() * 12)] + ' ' + ['Arce', 'Bustos', 'Ferraro', 'Lemos', 'Quiroga', 'Sena', 'Toledo', 'Varela', 'Zárate', 'Godoy', 'Insúa', 'Rivas'][Math.floor(r() * 12)];
-      M.crearJugador(Lg, 'prueba-' + Lg.co + '-' + (n0 + i), { nombre: nom, pos, fuerte: M.ATR[pos][0][0], bot: true, look: { piel: Math.floor(r() * 5), pelo: Math.floor(r() * 6), cpelo: Math.floor(r() * 6), barba: Math.floor(r() * 3) }, dorsal: 2 + Math.floor(r() * 30) });
+      M.crearJugador(Lg, 'prueba-' + Lg.co + '-' + (n0 + i), { nombre: nom, pos, extra: { [M.ATR[pos][Math.floor(r() * 5)][0]]: 3, [M.ATR[pos][Math.floor(r() * 5)][0]]: 2 }, bot: true, look: { piel: Math.floor(r() * 5), pelo: Math.floor(r() * 6), cpelo: Math.floor(r() * 6), barba: Math.floor(r() * 3) }, dorsal: 2 + Math.floor(r() * 30) });
     }
     guardar(); toast('Se sumaron 5 jugadores de prueba.'); render(); return;
   }
@@ -722,7 +737,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.sel) { const id = +t.dataset.sel; if (t.checked) { if (!S.xiSel.includes(id)) S.xiSel.push(id) } else { S.xiSel = S.xiSel.filter(i => i !== id); delete S.xiPs[id] } render() }
   if (t.id === 'edc1' || t.id === 'edc2') { leerEdit(); render() }
 });
-document.addEventListener('input', ev => { const t = ev.target; if (t.id === 'cdor') S.crear.dorsal = Math.max(1, Math.min(99, +t.value || 1)); if (t.id === 'cnom') S.crear.nombre = t.value; if (t.id === 'edn' || t.id === 'edsh') leerEdit() });
+document.addEventListener('input', ev => { const t = ev.target; if (t.id === 'cnom') S.crear.nombre = t.value; if (t.id === 'edn' || t.id === 'edsh') leerEdit() });
 
 // ===================== reloj =====================
 setInterval(() => {
