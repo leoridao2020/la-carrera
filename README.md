@@ -1,5 +1,7 @@
 # La Plantilla
 
+**Jugá en https://laplantilla.net.ar**
+
 Juego de fútbol latinoamericano en el navegador con **dos formas de jugar** en el mismo mundo:
 
 - **Jugador**: entra gratis a un club de Tercera o Cuarta, entrena todos los días para poder jugar, cobra un sueldo, se compra cosas y va subiendo con ofertas de clubes mejores.

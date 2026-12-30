@@ -8,6 +8,10 @@
 
 Las dos son de 1080 × 1080, el tamaño que piden todas las redes.
 
+## Dirección del juego
+
+**https://laplantilla.net.ar** · ponela en el link de la bio de todas las redes.
+
 ## Nombre de usuario (sugerencias)
 
 `@laplantilla.juego` · `@laplantillafutbol` · `@jugalaplantilla`
@@ -53,7 +57,7 @@ Hay ligas de 11 países con cuatro divisiones, y todos los días a las 22 h (hor
 Novedades de La Plantilla ⚽: resultados, fichajes, campeones y todo lo nuevo del juego. Partidos en vivo todos los días a las 22 h.
 ```
 
-## Primera publicación (para cuando esté online)
+## Primera publicación
 
 ```
 ¡Llegó La Plantilla! ⚽
@@ -64,9 +68,9 @@ Novedades de La Plantilla ⚽: resultados, fichajes, campeones y todo lo nuevo d
 
 Todos los días a las 22 h hay partido en vivo. Ligas de 11 países, de Cuarta a Primera.
 
-🔗 Link en la bio. ¿Llegás a Primera?
+🔗 laplantilla.net.ar (link en la bio). ¿Llegás a Primera?
 
 #LaPlantilla #fútbol #juegodefútbol #DT #fútbolargentino
 ```
 
-> Antes de publicar: cuando el juego esté online, poné el link en la bio. Mientras tanto, conviene esperar o escribir "Muy pronto" en vez de "Link en la bio".
+> Antes de publicar: poné **laplantilla.net.ar** en el link de la bio.
