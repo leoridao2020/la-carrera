@@ -364,15 +364,15 @@ function render() {
   if (!tieneRol() || S.crear) { app.innerHTML = vistaCrear(); drawToast(); return }
   ponerAlDia();
   const r = rol(), Lg = L(), live = enVivo(Lg) || faseCopa(Lg), tabs = TABS[r];
-  if (!tabs.some(t => t[0] === S.view)) S.view = tabs[0][0];
-  const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, vest: vistaChat, tribuna: vistaTribuna, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
+  if (S.view !== 'amistoso' && !tabs.some(t => t[0] === S.view)) S.view = tabs[0][0];
+  const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, vest: vistaChat, tribuna: vistaTribuna, amistoso: vistaAmistoso, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
   const cDT = r !== 'jug' ? miClubDT() : null, plata = r !== 'jug' ? (cDT ? cDT.caja : null) : yo().plata, h = yo();
   if (!S.guia && !guiaVista(r)) setTimeout(() => { if (!S.guia && !guiaVista(rol())) abrirGuia(rol()) }, 300);
   app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Plantilla</b></span>${ONLINE() ? '' : '<span class="chip a">Modo local</span>'}
     ${live ? `<span class="live">${vivoTxt(Lg)}</span>` : `<span class="mut" style="font-size:14px">Próxima fecha en <b data-cd>${dur(horaFecha(Lg.total + 1) - Date.now())}</b></span>`}
     <span style="margin-left:auto" class="row">${ROLES.filter(x => G[x[0]]).length > 1 ? `<span class="opts">${ROLES.filter(x => G[x[0]]).map(([k, n]) => `<button class="sm ${r === k ? 'sel' : ''}" data-rol="${k}">${n}</button>`).join('')}</span>` : ''}<span class="chip">${plata == null ? 'Sin club' : (r !== 'jug' ? 'Caja ' : '') + fm(plata)}</span></span></div></header>
     <nav class="tabs" aria-label="Secciones"><div class="wrap in">${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-go="${k}">${k === 'vivo' && live ? 'En vivo' : n}${k === 'inicio' && h && h.ofertas.length ? ' <span class="badge">' + h.ofertas.length + '</span>' : ''}</button>`).join('')}</div></nav>
-    <main class="wrap">${V(Lg)}</main>`;
+    <main class="wrap">${S.view === 'inicio' || S.view === 'dtclub' ? extrasInicio(Lg) : ''}${V(Lg)}${S.view === 'inicio' || S.view === 'dtclub' ? cardAmistosoAbajo(Lg) : ''}</main>`;
   drawToast();
 }
 
@@ -457,6 +457,68 @@ function estadoTitular(Lg, h) {
   const quien = c.dt ? `Lo decide el DT${M.dtActivo(Lg, c) ? '' : ' (el cuerpo técnico no está entrando: el equipo se arma automático)'}.` : 'Lo decide la IA: juegan los mejores de cada puesto que entrenaron hoy.';
   return `${tit ? '<span class="chip y">Vas de titular</span>' : '<span class="chip n">Vas al banco</span>'} <span class="mut" style="font-size:14px">${quien}${!tit && !c.dt ? ' Entrená para superar al titular de tu puesto o esperá ofertas.' : ''}</span>`;
 }
+// ---- Amistoso de práctica: se juega solo en este celular (no usa el servidor ni cuenta para la tabla) ----
+const AM_MIN = 650; // milisegundos por minuto de partido: unos 60 segundos en total
+function clubPropio(Lg) { if (rol() === 'jug') { const h = yo(); return h ? Lg.pl[h.pid].c : null } const c = miClubDT(); return c ? c.id : null }
+function cardAmistoso(Lg) {
+  const cid = clubPropio(Lg); if (cid == null) return '';
+  return `<div class="card"><h3>⚽ Amistoso de práctica</h3><p class="mut">Jugá ya un partido contra un club de tu división para ver cómo es. No cuenta para la tabla ni para tu nivel: el de verdad es todos los días a las 22 h.</p><button class="pri" data-act="amistoso">Jugar un amistoso</button></div>`;
+}
+function vistaAmistoso(Lg) {
+  const A = S.amis; if (!A) return cardAmistoso(Lg);
+  const m = A.m, el = Date.now() - A.t0, min = Math.min(90, Math.floor(el / AM_MIN) - (el > 45 * AM_MIN ? 3 : 0)), fin = el > 96 * AM_MIN, et = !fin && min >= 45 && el < 48 * AM_MIN;
+  const ch = Lg.clubs[m.h], ca = Lg.clubs[m.a], n = i => esc(apellido(Lg.pl[i].n)) + (Lg.pl[i].h ? ' 👤' : '');
+  const ev = m.ev.filter(e => e[1] !== 'les' && e[0] <= (fin ? 99 : min)), g = [0, 1].map(s => ev.filter(e => e[1] === 'gol' && e[2] === s).length);
+  const txt = e => ({ gol: () => `⚽ <b>¡Gol de ${n(e[3])}!</b>${e[4] != null ? ` <span class="mut">(asistencia de ${n(e[4])})</span>` : ''}`, ata: () => `🧤 ${n(e[4])} le ataja a ${n(e[3])}`, pal: () => `💥 ¡Palo! Remate de ${n(e[3])}`, afu: () => `↗️ Afuera, ${n(e[3])}`, ama: () => `🟨 Amarilla para ${n(e[3])}` }[e[1]] || (() => ''))();
+  const h = rol() === 'jug' ? yo() : null, mia = h && m.rat[h.pid];
+  return `<div class="card"><h3>⚽ Amistoso de práctica</h3>
+   <div class="row" style="justify-content:center;gap:14px;font-size:22px;margin:8px 0">${escudo(ch, 34)} <b>${esc(ch.sh)}</b> <b style="font-size:34px">${g[0]} - ${g[1]}</b> <b>${esc(ca.sh)}</b> ${escudo(ca, 34)}</div>
+   <p class="mut" style="text-align:center">${fin ? 'Final del partido' : et ? 'Entretiempo' : `Minuto ${Math.max(1, min)}'`} · ${esc(ch.n)} vs ${esc(ca.n)}</p>
+   <div class="chat" style="max-height:40vh">${ev.slice().reverse().map(e => `<div class="msg" style="max-width:100%"><small>${e[0]}' · ${esc((e[2] ? ca : ch).sh)}</small><span>${txt(e)}</span></div>`).join('') || '<p class="mut">Arrancó el partido…</p>'}</div>
+   ${fin ? `<p style="margin-top:12px">⭐ Figura: <b>${esc(Lg.pl[m.fig].n)}</b> (${String(m.rat[m.fig]).replace('.', ',')})${mia ? ` · Tu calificación: <b>${String(mia).replace('.', ',')}</b>` : ''}</p>
+    <p class="okc">Esta noche a las 22 h se juega en serio. ${rol() === 'jug' ? 'Para jugar, acordate de <b>entrenar hoy</b>.' : 'Armá tu formación en <b>Equipo</b> y, en el entretiempo, tenés 5 minutos para hacer cambios.'}</p>
+    <div class="row"><button class="pri" data-act="amistoso">Jugar otro</button><button data-act="amisFin">Volver</button></div>` : `<div class="row" style="margin-top:10px"><button data-act="amisFin">Salir del amistoso</button></div>`}</div>`;
+}
+setInterval(() => { if (S.view === 'amistoso' && S.amis && Date.now() - S.amis.t0 < 98 * AM_MIN && !document.hidden) render() }, AM_MIN);
+
+// Arriba de Inicio / Mi club: la imagen para compartir y, para quien recién arranca, el amistoso. Abajo: el amistoso para el resto.
+const nuevo = Lg => rol() === 'jug' ? (yo() && !yo().est.pj) : !(Lg.ult && Lg.ult.partidos && Lg.ult.partidos.some(m => { const c = miClubDT(); return c && (m.h === c.id || m.a === c.id) }));
+function extrasInicio(Lg) { if (!tieneRol()) return ''; const a = cardCompartir(Lg), b = nuevo(Lg) ? cardAmistoso(Lg) : ''; return a || b ? `<div class="grid g2" style="margin-bottom:16px">${a}${b}</div>` : '' }
+function cardAmistosoAbajo(Lg) { if (!tieneRol() || nuevo(Lg)) return ''; const a = cardAmistoso(Lg); return a ? `<div style="margin-top:16px">${a}</div>` : '' }
+// ---- Imagen para compartir en historias (Instagram, WhatsApp) ----
+function partidoMio(Lg) {
+  const u = Lg.ult; if (!u || Lg.medio || enVivo(Lg) || !u.partidos) return null; const cid = clubPropio(Lg); if (cid == null) return null;
+  const m = u.partidos.find(x => x.h === cid || x.a === cid); if (!m) return null; const h = rol() === 'jug' ? yo() : null;
+  if (h && !m.xi[m.h === cid ? 0 : 1].includes(h.pid)) return null; return { m, cid, h };
+}
+function cardCompartir(Lg) {
+  const P = partidoMio(Lg); if (!P) return '';
+  const { m, h } = P, dv = Lg.clubs[P.cid].dv, fig = h && m.fig === h.pid, ideal = h && Lg.ult.ideal && (Lg.ult.ideal[dv] || []).some(x => x.i === h.pid);
+  return `<div class="card" ${fig || ideal ? 'style="border-color:var(--acc)"' : ''}><h3>📸 ${fig ? '¡Fuiste la figura!' : ideal ? '¡Estás en el equipo ideal!' : 'Compartí tu partido'}</h3><p class="mut">Una imagen de la fecha ${Lg.ult.k} lista para subir a tus historias o mandar por WhatsApp.</p><button class="pri" data-act="compartir">Crear imagen</button></div>`;
+}
+async function crearImagen(Lg) {
+  const P = partidoMio(Lg); if (!P) return toast('Todavía no hay un partido tuyo para compartir.', 1);
+  const { m, cid, h } = P, c = Lg.clubs[cid], s = m.h === cid ? 0 : 1, riv = Lg.clubs[s ? m.h : m.a], gf = s ? m.ga : m.gh, gc = s ? m.gh : m.ga, dv = c.dv;
+  const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+  const gr = x.createRadialGradient(W / 2, 700, 100, W / 2, 900, 1200); gr.addColorStop(0, '#1a5a42'); gr.addColorStop(1, '#05150f'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+  const img = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(escudo(c, 420).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')) });
+  const T = (t, y, sz, col, w = 700, f = 'Barlow Condensed') => { x.font = `${w} ${sz}px "${f}", sans-serif`; x.fillStyle = col; x.textAlign = 'center'; x.fillText(t, W / 2, y) };
+  T('LA PLANTILLA', 150, 64, '#ffd23f', 700);
+  if (img) x.drawImage(img, W / 2 - 210, 230, 420, 420);
+  const fig = h && m.fig === h.pid, ideal = h && Lg.ult.ideal && (Lg.ult.ideal[dv] || []).some(y => y.i === h.pid);
+  if (fig || ideal) { x.fillStyle = '#ffd23f'; if (x.roundRect) { x.beginPath(); x.roundRect(W / 2 - 330, 700, 660, 96, 48); x.fill() } else x.fillRect(W / 2 - 330, 700, 660, 96); T(fig ? '⭐ FIGURA DE LA FECHA' : '⭐ EQUIPO IDEAL', 768, 56, '#0b2a1f', 700) }
+  T(h ? h.nombre : c.n, 900, h ? 104 : 92, '#f4f2e8', 700);
+  T(h ? `${c.n} · ${M.DIVS[dv]}` : `${M.DIVS[dv]} · ${M.PX[Lg.co].n}`, 975, 44, '#a8c3b5', 500, 'Barlow');
+  T(`${c.sh}  ${gf} - ${gc}  ${riv.sh}`, 1140, 120, '#f4f2e8', 700);
+  T(`Fecha ${Lg.ult.k} · ${gf > gc ? 'Ganamos' : gf === gc ? 'Empatamos' : 'Perdimos'}${m.cla ? ' el clásico 🔥' : ''}`, 1215, 46, '#a8c3b5', 500, 'Barlow');
+  if (h) { const gl = m.ev.filter(e => e[1] === 'gol' && e[3] === h.pid).length, as = m.ev.filter(e => e[1] === 'gol' && e[4] === h.pid).length, r = m.rat[h.pid];
+    T([r != null ? `Calificación ${String(r).replace('.', ',')}` : '', gl ? `${gl} gol${gl > 1 ? 'es' : ''}` : '', as ? `${as} asistencia${as > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '), 1330, 56, '#ffd23f', 600, 'Barlow') }
+  T('¿Jugador o DT?', 1640, 64, '#f4f2e8', 700); T('Jugá gratis en laplantilla.net.ar', 1720, 52, '#a8c3b5', 600, 'Barlow');
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), file = new File([blob], 'la-plantilla.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: '¿Jugador o DT? Jugá gratis en laplantilla.net.ar' }); return } catch (e) { if (e && e.name === 'AbortError') return } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'la-plantilla.png'; document.body.appendChild(a); a.click(); a.remove(); toast('Listo: se descargó la imagen para que la subas.');
+}
+
 function vistaInicio(Lg) {
   const h = yo(), p = Lg.pl[h.pid], c = Lg.clubs[p.c], nx = M.proxima(Lg), hoy = h.hoy && h.hoy.n === nx;
   const k = Lg.f + 1, prox = M.partidosDe(Lg, c.dv, k).find(([a, b]) => a === c.id || b === c.id);
@@ -1030,6 +1092,9 @@ document.addEventListener('click', ev => {
   if (a === 'copiarCodigo') { (navigator.clipboard ? navigator.clipboard.writeText(NET.uid) : Promise.reject()).then(() => toast('Código copiado.'), () => toast('Tu código: ' + NET.uid)); return }
   if (a === 'manual') { const v = id => (document.getElementById(id) || {}).value || ''; const q = { codigo: v('mcod').trim(), tipo: v('mtipo'), club: v('mclub').trim(), nota: v('mnota').trim() }; if (!q.codigo) return toast('Poné el código de la cuenta.', 1); if (q.tipo === 'club' && !q.club) return toast('Poné el nombre del club.', 1);
     preguntar(`¿Acreditar ${q.tipo === 'club' ? 'el club ' + q.club : 'una edición del club'} a la cuenta ${q.codigo}? Hacelo solo si ya revisaste el comprobante.`, () => api('/api/admin/manual', q).then(r => { toast(r.err || r.msg, !!r.err); if (r.ok) api('/api/admin/pagos').then(r2 => { if (!r2.err) S.pagos = r2.lista; render() }) })); return }
+  if (a === 'amistoso') { const Lg = rol() === 'jug' ? LJ() : LD(), cid = Lg && clubPropio(Lg); if (cid == null) return toast('Primero necesitás un club.', 1); S.amis = { m: M.amistoso(Lg, cid, Date.now()), t0: Date.now() }; S.view = 'amistoso'; render(); scrollTo(0, 0); return }
+  if (a === 'amisFin') { S.amis = null; S.view = rol() === 'jug' ? 'inicio' : 'dtclub'; render(); return }
+  if (a === 'compartir') { crearImagen(rol() === 'jug' ? LJ() : LD()); return }
   if (a === 'sugerir') { const t = (S.sgtxt || '').trim(); if (t.length < 3) return toast('Escribí tu sugerencia.', 1); b.disabled = true; api('/api/sugerencia', { txt: t }).then(r => { if (r.err) toast(r.err, 1); else { S.sgtxt = ''; toast(r.msg); if (S.sug) S.sug = null } render() }); return }
   if (a === 'verSug') { api('/api/sugerencias').then(r => { if (r.err) toast(r.err, 1); else S.sug = r.lista; render() }); return }
   if (a === 'borrarSug') { preguntar('¿Borrar esta sugerencia?', () => api('/api/sugerencias/borrar', { id: +b.dataset.id }).then(() => { S.sug = (S.sug || []).filter(x => x.id !== +b.dataset.id); render() })); return }

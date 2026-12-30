@@ -697,6 +697,16 @@ function calificar(L, m, r) {
 // Para pruebas y para ponerse al día: un partido entero sin cambios del entretiempo.
 function simular(L, h, a, r) { const m = iniciar(L, h, a); mitad(L, m, 1, r); cambiosET(L, m); mitad(L, m, 2, r); calificar(L, m, r); return m }
 
+// Amistoso de práctica: un partido entero contra un club de la misma división, sin tocar la liga (no cuenta para nada).
+// Las personas del club juegan siempre (aunque no hayan entrenado), así ven cómo es un partido.
+function amistoso(L, cid, n) {
+  const c = L.clubs[cid], r = rng(L.seed, 'amistoso', cid, n), a = pick(L.divs[c.dv].filter(id => id !== cid), r), m = iniciar(L, cid, a);
+  c.pl.map(i => L.pl[i]).filter(p => p.h && !(p.les > 0) && !m.xi[0].includes(p.id)).forEach(p => {
+    const q = m.xi[0].filter(i => !L.pl[i].h && L.pl[i].pos === p.pos).sort((x, y) => L.pl[x].ov - L.pl[y].ov)[0]; if (q == null) return;
+    ['xi', 'tit', 'jug'].forEach(k => { const j = m[k][0].indexOf(q); if (j >= 0) m[k][0][j] = p.id }); m.ps[0][p.id] = m.ps[0][q] || p.pos; delete m.ps[0][q];
+  });
+  mitad(L, m, 1, r); mitad(L, m, 2, r); calificar(L, m, r); return m;
+}
 // Calendario todos contra todos (ida y vuelta).
 function fixture(n) {
   const R = [], t = [...Array(n).keys()];
@@ -1052,7 +1062,7 @@ function censurar(txt) {
 const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
 
 const API = {
-  darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,
+  amistoso, darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
