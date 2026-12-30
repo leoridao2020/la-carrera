@@ -6,7 +6,8 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; th
 export WRANGLER_SEND_METRICS=false
 W="npx wrangler"
 node tools/armar.js
-idBase() { $W d1 list --json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const l=JSON.parse(s);const d=l.find(x=>x.name==='la-plantilla');console.log(d?d.uuid:'')}catch{console.log('')}})"; }
+$W whoami || true
+idBase() { { $W d1 list --json 2>/tmp/d1err || { echo "Cloudflare respondió:" >&2; cat /tmp/d1err >&2; echo "[]"; }; } | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const l=JSON.parse(s);const d=l.find(x=>x.name==='la-plantilla');console.log(d?d.uuid:'')}catch{console.log('')}})"; }
 ID=$(idBase)
 if [ -z "$ID" ]; then echo "Creando la base de datos…"; $W d1 create la-plantilla; ID=$(idBase); fi
 [ -n "$ID" ] || { echo "No se pudo obtener la base de datos."; exit 1; }
