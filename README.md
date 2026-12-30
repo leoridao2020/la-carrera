@@ -31,8 +31,15 @@ En ⚙️ (modo prueba) podés jugar fechas sin esperar a las 22:00, sumar "juga
 - **Para jugar hay que entrenar ese día:** la fecha es todos los días a las 22:00 y juegan los que entrenaron ese día. Una persona que no entrenó solo juega si en su puesto no queda nadie más disponible (entra la mejor). En los clubes sin DT, la IA pone a los mejores de cada puesto (4-3-3), personas o no. En los clubes con DT, decide el DT.
 - **Club inicial:** al crear el jugador te llegan **3 ofertas** de clubes de Tercera o Cuarta (con sueldo, personas en el plantel y chances de ser titular) y elegís una. La primera siempre es del club que ya tiene más personas, así los planteles se van llenando de gente.
 - **Novedades:** después de cada fecha te cuenta cómo jugaste (titular o no, calificación, goles) o por qué no jugaste. En el partido en vivo ves los dos equipos: quiénes están en la cancha y quiénes en el banco.
+- **Racha:** cada 7 días seguidos entrenando, un premio en plata.
+- **Entrenamiento en equipo:** si 5 o más personas del club entrenan el mismo día, todos suman un 10% extra.
+- **Especialidades:** a nivel 55 y 65 se desbloquean (dos por posición, por ejemplo Definidor o Muralla) y se notan en el partido.
+- **Objetivos de la temporada:** el club te pone dos metas (partidos jugados y goles, asistencias o veces figura); por cada una que cumplas cobrás un premio.
+- **Equipo ideal:** de cada fecha y de la temporada, en cada división (en "Liga").
+- **Premios de fin de temporada:** goleador, mejor jugador y equipo ideal de cada división. Quedan en tu perfil y suman prestigio.
+- **Copa de Selecciones:** al terminar cada temporada, la selección de cada país (sus mejores personas, completada con la IA de Segunda) juega una copa de eliminación directa con las 8 mejores.
 - **Sueldo** por fecha según la división y tu nivel, más premios por goles, asistencias, victorias y por ser la figura.
-- **Tienda:** botines (suman nivel en los partidos), entrenador personal y nutricionista (se pagan por fecha), kinesiólogo, masajes y cosas de prestigio (moto, auto, casa…). **Todo es plata del juego, nunca plata real.**
+- **Tienda:** botines (suman nivel en los partidos), entrenador personal, nutricionista y **representante** (más ofertas y mejores sueldos; se pagan por fecha), kinesiólogo, masajes y cosas de prestigio (moto, auto, casa…). **Todo es plata del juego, nunca plata real.**
 - **Ofertas:** en la mitad y al final de cada temporada, los clubes de la IA mejores que el tuyo te ofrecen contrato si sos mejor que su titular en tu puesto. Los DTs te pueden ofertar cuando el mercado está abierto. Tenés 3 días para decidir.
 
 ### DT
