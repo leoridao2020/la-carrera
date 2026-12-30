@@ -1,4 +1,4 @@
-// La Plantilla · pantallas del juego (modo local).
+// La Plantilla · pantallas del juego (online y modo local).
 // El motor (motor.js) hace todas las cuentas; acá solo se muestran las cosas y se mandan las acciones.
 (function () {
 'use strict';
@@ -331,7 +331,7 @@ function render() {
   const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, vest: vistaChat, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
   const cDT = r !== 'jug' ? miClubDT() : null, plata = r !== 'jug' ? (cDT ? cDT.caja : null) : yo().plata, h = yo();
   if (!S.guia && !guiaVista(r)) setTimeout(() => { if (!S.guia && !guiaVista(rol())) abrirGuia(rol()) }, 300);
-  app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Plantilla</b></span><span class="chip a">Modo local</span>
+  app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Plantilla</b></span>${ONLINE() ? '' : '<span class="chip a">Modo local</span>'}
     ${live ? `<span class="live">${vivoTxt(Lg)}</span>` : `<span class="mut" style="font-size:14px">Próxima fecha en <b data-cd>${dur(horaFecha(Lg.total + 1) - Date.now())}</b></span>`}
     <span style="margin-left:auto" class="row">${ROLES.filter(x => G[x[0]]).length > 1 ? `<span class="opts">${ROLES.filter(x => G[x[0]]).map(([k, n]) => `<button class="sm ${r === k ? 'sel' : ''}" data-rol="${k}">${n}</button>`).join('')}</span>` : ''}<span class="chip">${plata == null ? 'Sin club' : (r !== 'jug' ? 'Caja ' : '') + fm(plata)}</span></span></div></header>
     <nav class="tabs" aria-label="Secciones"><div class="wrap in">${tabs.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-go="${k}">${k === 'vivo' && live ? 'En vivo' : n}${k === 'inicio' && h && h.ofertas.length ? ' <span class="badge">' + h.ofertas.length + '</span>' : ''}</button>`).join('')}</div></nav>
@@ -408,7 +408,7 @@ function vistaCrear() {
    </div>
   </div>
   <div class="row" style="margin-top:16px"><button class="pri" data-act="${esJug ? 'verOfertas' : 'crear'}">${esJug ? 'Ver mis ofertas' : 'Crear mi DT'}</button><button data-act="cambiarPapel">Elegir otro rol</button>${volver}</div>
-  <p class="mut" style="margin-top:12px;font-size:14px">Modo local: todo se guarda en este navegador. Nadie más lo ve.</p></div>`;
+  <p class="mut" style="margin-top:12px;font-size:14px">${ONLINE() ? 'Todo se guarda en tu cuenta: entrás desde cualquier celular o compu.' : 'Modo local: todo se guarda en este navegador. Nadie más lo ve.'}</p></div>`;
 }
 
 // ===================== jugador =====================
@@ -705,7 +705,7 @@ function vistaComprar(Lg, D, actual) {
   const lista = Lg.clubs.filter(c => c.dv === dv && !c.dt).map(c => ({ c, avg: c.pl.reduce((s, i) => s + Lg.pl[i].ov, 0) / c.pl.length })).sort((a, b) => b.avg - a.avg);
   return `<div class="card"><h3>${actual ? 'Cambiar de club' : 'Comprá tu club'}</h3>
    <p class="mut">Los clubes se pagan con plata real, una sola vez: <b class="acc">Segunda US$ ${M.PRECIO_USD[1]}</b> · <b class="acc">Tercera y Cuarta US$ ${M.PRECIO_USD[3]}</b>. Los de Primera no se venden: la meta es llegar ascendiendo (y si tu club llega, lo seguís manejando). Si un club de Primera baja a Segunda, ya se puede comprar. Este club viene con ${fm(M.CAJA_INI[dv])} en la caja.${actual ? ` <b>Si comprás otro, dejás ${esc(actual.n)}</b> y vuelve a la IA.` : ''}</p>
-   <p class="chip a" style="margin:4px 0 10px">Modo local: el pago es de mentira. Online se va a pagar con Mercado Pago.</p>
+   <p class="chip a" style="margin:4px 0 10px">${!ONLINE() ? 'Modo local: el pago es de mentira. Online se va a pagar con Mercado Pago.' : NET.beta ? 'Durante la prueba del juego no se cobra nada.' : 'Se paga con Mercado Pago, en pesos.'}</p>
    <div class="opts" style="margin:10px 0">${M.DIV_COMPRA.map(i => `<button class="${dv === i ? 'sel' : ''}" data-cdv="${i}">${M.DIVS[i]} · US$ ${M.PRECIO_USD[i]}</button>`).join('')}</div>
    <div class="scroll"><table><tr><th>Club</th><th class="n">Nivel medio</th><th class="n">Sueldos por fecha</th><th class="n">Personas</th><th></th></tr>
    ${lista.map(({ c, avg }) => `<tr><td>${clubTxt(Lg, c.id)}</td><td class="n">${dec(avg)}</td><td class="n">${fm(M.planilla(Lg, c))}</td><td class="n">${M.humanosEn(Lg, c.id)}</td><td><button class="sm pri" data-act="comprarClub" data-cid="${c.id}">Comprar · US$ ${precio}</button></td></tr>`).join('') || '<tr><td class="mut">No hay clubes sin dueño en esta división.</td></tr>'}</table></div></div>`;
