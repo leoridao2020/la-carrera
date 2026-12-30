@@ -191,7 +191,7 @@ function render() {
 function buscarInvitacion(code) { if (!G) return null; for (const Lg of Object.values(G.ligas)) { const c = Lg.clubs.find(x => x.dt && x.inv && x.inv.code === code && x.inv.hasta >= Lg.total); if (c) return { Lg, c } } return null }
 function nuevoCrear(papel) {
   const otro = papel === 'dt' ? G && G.jug : G && G.dt, pais = M.PAISES.find(p => !otro || p.id !== otro.pais).id;
-  return { papel, pos: 'DEL', look: { piel: 1, pelo: 0, cpelo: 0, barba: 0 }, extra: {}, pais, nombre: '' };
+  return { papel, pos: 'DEL', look: { piel: 1, pelo: 0, cpelo: 0, barba: 0 }, extra: {}, pais, nombre: '', uid: (papel === 'dt' ? 'dt-' : papel === 'ay' ? 'ay-' : 'yo-') + Date.now().toString(36) };
 }
 function vistaCrear() {
   if (!S.crear) S.crear = nuevoCrear(null);
@@ -223,6 +223,18 @@ function vistaCrear() {
   const usados = Object.values(c.extra).reduce((a, b) => a + b, 0), quedan = M.PUNTOS_INICIO - usados;
   const opt = (k, arr, cur, lab) => `<div><div class="lab">${lab}</div><div class="opts">${arr.map((n, i) => `<button class="${cur === i ? 'sel' : ''}" data-look="${k}" data-v="${i}">${n}</button>`).join('')}</div></div>`;
   const esJug = c.papel === 'jug';
+  if (esJug && c.paso === 'ofertas') {
+    const Lg = G.ligas[c.pais], ofs = M.ofertasIniciales(Lg, c.uid, c.pos), CH = { alta: ['y', 'Alta'], media: ['a', 'Media'], baja: ['n', 'Baja'] };
+    return `<div class="wrap" style="padding-block:24px 40px"><h1>📩 Te llegaron <span class="acc">3 ofertas</span></h1>
+    <p class="mut" style="max-width:660px">${esc(c.nombre)}, ${M.POSN[c.pos].toLowerCase()} de ${M.PX[c.pais].f} ${M.PX[c.pais].n}. Elegí con qué club querés empezar tu carrera. Fijate el sueldo, cuántas personas hay en el plantel y qué chances tenés de ser titular.</p>
+    <div class="grid g3" style="margin-top:16px">${ofs.map(o => { const cl = Lg.clubs[o.c], ch = CH[o.chance]; return `<div class="card grid" style="gap:10px;align-content:start">
+      <div class="row">${escudo(cl, 52)}<div><h3 style="margin:0">${esc(cl.n)}</h3><span class="mut">${M.DIVS[cl.dv]} División</span></div></div>
+      <div class="big acc">${fm(o.s)}<span class="mut" style="font-size:16px;font-family:Barlow"> por fecha</span></div>
+      <div>👤 ${o.personas ? plural(o.personas, 'persona', 'personas') + ' en el plantel' : 'Todavía no hay personas: serías el primero'}</div>
+      <div>Chances de ser titular: <span class="chip ${ch[0]}">${ch[1]}</span><br><span class="mut" style="font-size:14px">El titular más flojo de tu puesto tiene nivel ${o.peor}.</span></div>
+      <button class="pri" data-act="firmar" data-cid="${o.c}">Firmar con ${esc(cl.n)}</button></div>` }).join('')}</div>
+    <div class="row" style="margin-top:16px"><button data-act="volverCrear">Volver y cambiar algo</button></div></div>`;
+  }
   return `<div class="wrap" style="padding-block:24px 40px"><h1>${esJug ? 'Creá tu jugador' : 'Creá tu DT'}</h1>
   <p class="mut" style="max-width:660px">${esJug ? 'Empezás gratis en la <b>Tercera o Cuarta División</b> de tu país con nivel 45. Hay una fecha todos los días: para jugar tenés que entrenar ese mismo día, y si hay jugadores mejores en tu puesto, juegan ellos. Segunda, Tercera y Cuarta tienen el mismo nivel; para llegar a Primera hay que ser muy bueno.' : `Vas a comprar un club de <b>Segunda</b> (US$ ${M.PRECIO_USD[1]}) o de <b>Tercera o Cuarta</b> (US$ ${M.PRECIO_USD[3]}). Los de Primera no se venden: la meta es llegar ascendiendo.`}
    ${otro ? `<br>Como ya sos ${c.papel === 'dt' ? 'jugador' : 'DT'} en ${M.PX[otro.pais].n}, tenés que elegir otro país (así nadie se ficha a sí mismo).` : ''}</p>
@@ -243,7 +255,7 @@ function vistaCrear() {
     ${opt('barba', BARBAS, c.look.barba, 'Cara')}
    </div>
   </div>
-  <div class="row" style="margin-top:16px"><button class="pri" data-act="crear">${esJug ? 'Crear mi jugador y firmar con un club' : 'Crear mi DT'}</button><button data-act="cambiarPapel">Elegir otro rol</button>${volver}</div>
+  <div class="row" style="margin-top:16px"><button class="pri" data-act="${esJug ? 'verOfertas' : 'crear'}">${esJug ? 'Ver mis ofertas' : 'Crear mi DT'}</button><button data-act="cambiarPapel">Elegir otro rol</button>${volver}</div>
   <p class="mut" style="margin-top:12px;font-size:14px">Modo local: todo se guarda en este navegador. Nadie más lo ve.</p></div>`;
 }
 
@@ -626,9 +638,9 @@ function crear() {
   leerCrear(); const c = S.crear;
   if (!G) G = nuevoMundo();
   const otro = c.papel === 'dt' ? G.jug : c.papel === 'jug' ? G.dt : null; if (otro && otro.pais === c.pais) { toast('Tenés que elegir otro país.', 1); return }
-  const uid = ({ dt: 'dt-', ay: 'ay-' }[c.papel] || 'yo-') + Date.now().toString(36), Lg = G.ligas[c.pais];
+  const uid = c.uid || (({ dt: 'dt-', ay: 'ay-' }[c.papel] || 'yo-') + Date.now().toString(36)), Lg = G.ligas[c.pais];
   if (c.papel === 'jug') {
-    const r = M.crearJugador(Lg, uid, { nombre: c.nombre, pos: c.pos, extra: c.extra, look: c.look });
+    const r = M.crearJugador(Lg, uid, { nombre: c.nombre, pos: c.pos, extra: c.extra, look: c.look, club: c.club });
     if (r.err) { toast(r.err, 1); return }
     G.jug = { uid, pais: c.pais }; G.rol = 'jug'; S.view = 'inicio'; toast(`¡Firmaste con ${Lg.clubs[r.club].n}! Tu primera fecha es a las 22:00. Acordate de entrenar todos los días.`);
   } else if (c.papel === 'ay') {
@@ -683,6 +695,17 @@ document.addEventListener('click', ev => {
   if (b.dataset.ed) { leerEdit(); const k = b.dataset.ed, v = +b.dataset.v; if (k === 'cam') S.edit.cam = v; else S.edit.esc[k] = v; render(); return }
   const a = b.dataset.act; if (!a) return;
   if (a === 'crear') return crear();
+  if (a === 'verOfertas') {
+    leerCrear(); const c = S.crear;
+    if (String(c.nombre || '').trim().length < 3) return toast('Poné un nombre de al menos 3 letras.', 1);
+    const otro = G && G.dt; if (otro && otro.pais === c.pais) return toast('Tenés que elegir otro país.', 1);
+    const tot = Object.values(c.extra || {}).reduce((x, y) => x + y, 0);
+    const seguir = () => { if (!G) G = nuevoMundo(); c.paso = 'ofertas'; render(); window.scrollTo(0, 0) };
+    if (tot < M.PUNTOS_INICIO) return preguntar(`Todavía te ${M.PUNTOS_INICIO - tot === 1 ? 'queda 1 punto' : `quedan ${M.PUNTOS_INICIO - tot} puntos`} para repartir. ¿Seguís igual?`, seguir);
+    return seguir();
+  }
+  if (a === 'volverCrear') { S.crear.paso = null; render(); return }
+  if (a === 'firmar') { S.crear.club = +b.dataset.cid; return crear() }
   if (a === 'cambiarPapel') { S.crear = nuevoCrear(null); render(); return }
   if (a === 'cancelarCrear') { S.crear = null; render(); return }
   if (a === 'sumarPapel') { S.crear = nuevoCrear(b.dataset.papel); render(); return }

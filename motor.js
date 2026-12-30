@@ -160,6 +160,21 @@ function noticia(L, txt, uid) { L.news.unshift({ n: L.total, t: txt, u: uid || n
 
 function humanosEn(L, cid, pos) { return L.clubs[cid].pl.filter(id => L.pl[id].h && (!pos || L.pl[id].pos === pos)).length }
 
+// Las 3 ofertas con las que arranca un jugador nuevo: clubes de Tercera o Cuarta sin DT humano que tengan lugar en su puesto.
+// La primera es del club que ya tiene más personas (así los planteles se llenan de gente); las otras dos, una de cada división si se puede.
+function ofertasIniciales(L, uid, pos) {
+  const r = rng(L.seed, 'alta', uid, pos), nv = NIVEL_INICIAL + PUNTOS_INICIO / 5;
+  const cands = DIV_INICIO.flatMap(dd => L.divs[dd]).filter(cid => !L.clubs[cid].dt).map(cid => ({ cid, dv: L.clubs[cid].dv, hp: humanosEn(L, cid, pos), ht: humanosEn(L, cid), z: r() }));
+  const libres = cands.filter(x => x.hp < FORM[pos]), lista = (libres.length >= 3 ? libres : cands).sort((a, b) => b.ht - a.ht || a.hp - b.hp || b.dv - a.dv || a.z - b.z);
+  const elegidos = [lista[0]], resto = lista.slice(1).sort((a, b) => a.z - b.z);
+  DIV_INICIO.forEach(dd => { const x = resto.find(y => y.dv === dd && !elegidos.includes(y)); if (x && elegidos.length < 3) elegidos.push(x) });
+  resto.forEach(x => { if (elegidos.length < 3 && !elegidos.includes(x)) elegidos.push(x) });
+  return elegidos.map(x => {
+    const c = L.clubs[x.cid], tit = c.pl.map(i => L.pl[i]).filter(p => p.pos === pos).sort((a, b) => b.ov - a.ov).slice(0, FORM[pos]);
+    const peor = tit.length ? Math.min(...tit.map(p => p.ov)) : 0;
+    return { c: x.cid, s: Math.max(100, Math.round(salario(L, x.dv, nv) * (.9 + r() * .3) / 50) * 50), personas: x.ht, peor, chance: peor <= nv - 2 ? 'alta' : peor <= nv + 2 ? 'media' : 'baja' };
+  });
+}
 function crearJugador(L, uid, d) {
   if (L.hum[uid]) return { err: 'Ya tenés un jugador.' };
   const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 28);
@@ -173,20 +188,16 @@ function crearJugador(L, uid, d) {
     uid, nombre, pos: d.pos, dorsal: 0, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) },
     atr, en: 100, plata: 1000, sueldo: 0, it: { pre: [] }, ult: proxima(L), ue: -1, contrato: { hasta: L.temp }, banco: 0, libre: 0, hoy: null, mas: 0, est: { pj: 0, g: 0, as: 0, cal: 0, fig: 0 }, hist: [], ofertas: [], tit: 0, alta: L.total, bot: !!d.bot
   };
-  // El juego elige el club, en Tercera o Cuarta: el que ya tenga más personas y todavía tenga lugar de titular en esa posición
-  // (a igualdad, Cuarta, que es la que va con el nivel inicial).
-  const r = rng(L.seed, 'alta', uid);
-  const cands = DIV_INICIO.flatMap(dd => L.divs[dd]).map(cid => ({ cid, dv: L.clubs[cid].dv, hp: humanosEn(L, cid, d.pos), ht: humanosEn(L, cid), z: r() }));
-  const libres = cands.filter(x => x.hp < FORM[d.pos]);
-  const lista = (libres.length ? libres : cands).sort((a, b) => b.ht - a.ht || a.hp - b.hp || b.dv - a.dv || a.z - b.z);
-  const cid = lista[0].cid, c = L.clubs[cid], dv = c.dv;
+  // El club: el que la persona eligió entre sus 3 ofertas iniciales (si no eligió, el primero).
+  const ofs = ofertasIniciales(L, uid, d.pos), elegida = ofs.find(o => o.c === +d.club) || ofs[0];
+  const cid = elegida.c, c = L.clubs[cid], dv = c.dv;
   const p = { id: L.pl.length, n: nombre, pos: d.pos, ov: NIVEL_INICIAL, c: cid, les: 0, g: 0, as: 0, h: uid };
   L.pl.push(p); h.pid = p.id; L.hum[uid] = h;
   // El jugador de la IA más flojo de esa posición deja el club (así el plantel sigue en 18).
   const ai = c.pl.map(i => L.pl[i]).filter(x => !x.h && x.pos === d.pos).sort((a, b) => a.ov - b.ov || a.id - b.id)[0];
   if (ai) { c.pl = c.pl.filter(i => i !== ai.id); ai.c = -1 }
   c.pl.push(p.id); sync(L, h); ponerDorsal(L, h, c);
-  h.sueldo = salario(L, dv, nivel(h));
+  h.sueldo = elegida.s;
   h.hist.push({ n: L.total, temp: L.temp, t: `Debutó en ${c.n} (${DIVS[dv]} División).` });
   noticia(L, `${nombre} (${POSN[d.pos].toLowerCase()}) firmó con ${c.n}.`, uid);
   return { ok: 1, club: cid };
@@ -777,7 +788,7 @@ const debidas = (inicio, ms) => ms < inicio ? 0 : Math.floor((ms - inicio) / DAY
 
 const API = {
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
-  rng, enCondiciones, crearLiga, crearJugador, accion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
+  rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
   TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, CAM_PREM, FORMA_PREM, SIM_PREM, PRECIO_EDIT_USD, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
   FORMS, MAX_AY, FUERA, asignar, nivelEn, formDe, staff, nivelLibreMax, crearAyudante, crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo
