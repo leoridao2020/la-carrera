@@ -70,12 +70,17 @@ const cerrarTiempos = () => {
   const A = ligas[0]; if (A.f === 0 && A.temp > 1 && (G.copa || 0) < A.temp - 1) { M.copaSelecciones(ligas, A.temp - 1); G.copa = A.temp - 1 }
 };
 const algunaLiga = () => Object.values(G.ligas)[0];
+// Copa nacional: se juega a las 19:00 (3 horas antes de la liga) en los días de las fechas de copa.
+const copaHora = () => horaFecha(algunaLiga().total + 1) - M.COPA_ANTES;
+function jugarCopas(t, vel) { Object.values(G.ligas).forEach(Lg => { if (!M.copaToca(Lg)) return; botsJuegan(Lg); M.jugarCopa(Lg, t, vel) }) }
 function ponerAlDia() {
   if (!G) return 0; const now = Date.now(), A = algunaLiga(); let n = 0;
   if (A.medio && now >= (A.ult.t2 || 0)) { cerrarTiempos(); n++ }
+  if (!A.medio && M.copaToca(A) && now >= copaHora()) { jugarCopas(copaHora(), VEL); n++ }
   const deb = M.debidas(G.inicio, now) + G.adel;
   while (A.total + (A.medio ? 1 : 0) < deb && n < 800) {
     if (A.medio) cerrarTiempos();
+    if (M.copaToca(A)) jugarCopas(copaHora(), VEL);
     const t = horaFecha(A.total + 1); jugarUna(t, VEL, t + HT_MS);
     if (now >= t + HT_MS) cerrarTiempos(); n++;
   }
@@ -89,7 +94,9 @@ function fase(Lg) {
   const m2 = 46 + Math.floor((now - t2) / u.vel); return m2 <= 93 ? { min: Math.min(90, m2), et: 0 } : null;
 }
 function enVivo(Lg) { const f = fase(Lg); return f ? f.min : null }
-const vivoTxt = Lg => { const f = fase(Lg); return f ? (f.et ? 'ENTRETIEMPO' : `EN VIVO · ${f.min}'`) : '' };
+// La copa no tiene entretiempo con cambios: 90 minutos seguidos.
+function faseCopa(Lg) { const u = Lg && Lg.copa && Lg.copa.ult; if (!u || !u.t) return null; const m = Math.floor((Date.now() - u.t) / u.vel); return m >= 0 && m <= 92 ? Math.min(90, m + 1) : null }
+const vivoTxt = Lg => { const f = fase(Lg), c = faseCopa(Lg); return f ? (f.et ? 'ENTRETIEMPO' : `EN VIVO · ${f.min}'`) : c ? `COPA · ${c}'` : '' };
 
 // ===================== dibujos: avatar, escudo y camiseta =====================
 const PIEL = ['#f3d6bd', '#e2b48c', '#c68a5c', '#9a6440', '#6b4428'];
@@ -178,7 +185,7 @@ function render() {
   const app = $('#app');
   if (!tieneRol() || S.crear) { app.innerHTML = vistaCrear(); drawToast(); return }
   ponerAlDia();
-  const r = rol(), Lg = L(), live = enVivo(Lg), tabs = TABS[r];
+  const r = rol(), Lg = L(), live = enVivo(Lg) || faseCopa(Lg), tabs = TABS[r];
   if (!tabs.some(t => t[0] === S.view)) S.view = tabs[0][0];
   const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
   const cDT = r !== 'jug' ? miClubDT() : null, plata = r !== 'jug' ? (cDT ? cDT.caja : null) : yo().plata, h = yo();
@@ -296,7 +303,9 @@ function vistaInicio(Lg) {
   <div class="grid" style="align-content:start">
    <div class="card"><h3>Hoy</h3>${accion}${extrasHoy(Lg, h)}</div>
    <div class="card"><h3>Próximo partido</h3>${prox ? `<p>${clubTxt(Lg, prox[0])} <span class="mut">vs</span> ${clubTxt(Lg, prox[1])}</p>
-    <p class="mut">Fecha ${k} de ${M.NFECHAS} · a las 22:00 (Argentina) · faltan <b data-cd>${dur(horaFecha(nx) - Date.now())}</b></p><p>${estadoTitular(Lg, h)}</p>` : '<p class="mut">Se está armando la nueva temporada.</p>'}</div>
+    ${M.esClasico(Lg, prox[0], prox[1]) ? '<p class="acc"><b>🔥 ¡Es el clásico!</b> Si ganan, premio doble.</p>' : ''}
+    <p class="mut">Fecha ${k} de ${M.NFECHAS} · a las 22:00 (Argentina) · faltan <b data-cd>${dur(horaFecha(nx) - Date.now())}</b></p>
+    ${(() => { const par = M.copaToca(Lg) && M.copaPares(Lg).find(x => x.includes(c.id)); return par ? `<p>🏆 <b>Copa hoy a las 19:00</b> (${M.COPA_RONDAS[Lg.copa.ronda]}): ${clubTxt(Lg, par[0])} <span class="mut">vs</span> ${clubTxt(Lg, par[1])}</p>` : '' })()}<p>${estadoTitular(Lg, h)}</p>` : '<p class="mut">Se está armando la nueva temporada.</p>'}</div>
   </div></div>
   ${ofs || libre ? `<div class="grid g2" style="margin-top:16px">${ofs}${libre}</div>` : ''}
   <div class="grid g2" style="margin-top:16px">${cardEspecialidades(h)}${cardObjetivos(Lg, h)}</div>
@@ -304,7 +313,7 @@ function vistaInicio(Lg) {
    <div class="card"><h3>Última fecha</h3>${u && ult ? `<p>${clubTxt(Lg, ult.h)} <b>${live ? '–' : ult.gh} - ${live ? '–' : ult.ga}</b> ${clubTxt(Lg, ult.a)}</p>
     ${live ? '<p><button class="pri" data-go="vivo">Ver en vivo</button></p>' : `<p class="mut">${u.jugo ? `Jugaste: calificación <b class="acc">${dec(ult.rat[p.id] || 0)}</b>${ult.fig === p.id ? ' · ⭐ figura' : ''}` : 'No jugaste.'}</p>
     <p class="mut">Cobraste ${fm(u.sueldo)}${u.premio ? ` + ${fm(u.premio)} de premios (${u.det.join(', ')})` : ''}${u.gastos ? ` · pagaste ${fm(u.gastos)} de gastos` : ''}.</p><button class="sm" data-go="vivo">Ver el partido</button>`}` : '<p class="mut">Todavía no jugaste ningún partido.</p>'}</div>
-   <div class="card"><h3>Novedades</h3>${mis.length ? `<ul class="news">${mis.map(x => `<li>${esc(conPesos(x.t))}${/^Fecha \d+:/.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`).join('')}</ul>` : '<p class="mut">Nada por ahora.</p>'}</div>
+   <div class="card"><h3>Novedades</h3>${mis.length ? `<ul class="news">${mis.map(x => `<li>${esc(conPesos(x.t))}${/^(Fecha \d+:|🏆 Copa|🔥 CLÁSICO)/u.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`).join('')}</ul>` : '<p class="mut">Nada por ahora.</p>'}</div>
   </div>`;
 }
 
@@ -327,6 +336,25 @@ function cardObjetivos(Lg, h) {
    ${o.lista.map(x => { const v = Math.min(x.meta, h.est[x.t] || 0); return `<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><span>${x.ok ? '✅' : '⬜'} ${M.OBJ_TXT[x.t](x.meta)}</span><span class="mut">${v} de ${x.meta}</span></div><div class="bar e"><i style="width:${v / x.meta * 100}%"></i></div></div>` }).join('')}</div>`;
 }
 function vistaVivo(Lg) {
+  const cu = Lg.copa && Lg.copa.ult, enCopa = cu && (S.vivoCopa ?? (faseCopa(Lg) && !enVivo(Lg)));
+  const tog = cu ? `<div class="opts" style="margin-bottom:12px">${[[0, '⚽ Liga'], [1, '🏆 Copa']].map(([k, n]) => `<button class="sm ${!!enCopa === !!k ? 'sel' : ''}" data-vcopa="${k}">${n}${k && faseCopa(Lg) ? ' · en vivo' : !k && enVivo(Lg) ? ' · en vivo' : ''}</button>`).join('')}</div>` : '';
+  if (enCopa) return tog + vistaCopaVivo(Lg);
+  return tog + vistaVivoLiga(Lg);
+}
+function vistaCopaVivo(Lg) {
+  const u = Lg.copa.ult, min = faseCopa(Lg) || 999, h = rol() === 'jug' ? yo() : null, pid = h ? h.pid : -1, cid = h ? Lg.pl[pid].c : (miClubDT() ? miClubDT().id : -1);
+  const m = u.partidos.find(x => x.h === cid || x.a === cid) || u.partidos[0], g = golesHasta(m, min), evs = m.ev.filter(e => e[0] <= min).slice().reverse(), fin = min > 90;
+  const otros = u.partidos.filter(x => x !== m);
+  return `<div class="grid g2"><div class="card">
+   <div class="row" style="justify-content:space-between"><span class="mut">🏆 Copa · ${M.COPA_RONDAS[u.r]} · temporada ${u.temp}</span>${!fin ? `<span class="live">COPA · ${min}'</span>` : '<span class="chip">Final</span>'}</div>
+   <div class="score" style="margin:14px 0"><div>${escudo(Lg.clubs[m.h], 44)}<div><b>${esc(Lg.clubs[m.h].n)}</b></div><span class="mut" style="font-size:13px">${M.DIVS[Lg.clubs[m.h].dv]}</span></div><div class="g">${g[0]} - ${g[1]}</div><div>${escudo(Lg.clubs[m.a], 44)}<div><b>${esc(Lg.clubs[m.a].n)}</b></div><span class="mut" style="font-size:13px">${M.DIVS[Lg.clubs[m.a].dv]}</span></div></div>
+   ${fin && m.pen != null ? `<p class="acc">Empate: ganó ${esc(Lg.clubs[m.pen].n)} por penales.</p>` : ''}
+   ${!fin ? `<div class="bar"><i style="width:${Math.min(100, min / 90 * 100)}%"></i></div>` : ''}
+   <div style="margin-top:10px">${evs.length ? evs.map(e => `<div class="ev ${e[3] === pid || e[4] === pid ? 'yo' : ''} ${e[1] === 'gol' ? 'gol' : ''}"><span class="m">${e[0]}'</span><span>${evTxt(Lg, e, m)}</span></div>`).join('') : '<p class="mut">Arrancó el partido…</p>'}</div></div>
+  <div class="card"><h3>Los otros partidos de la ronda</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b>${min > 90 && x.pen != null ? ' <span class="mut">(p)</span>' : ''}</td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div></div></div>
+  ${equiposPartido(Lg, m, pid, null)}`;
+}
+function vistaVivoLiga(Lg) {
   const u = Lg.ult; if (!u) return `<div class="card"><h3>Partido</h3><p class="mut">Todavía no se jugó ninguna fecha. La próxima es a las 22:00 (Argentina). Si querés probar ya, andá a ⚙️ y tocá “Jugar la próxima fecha ahora”.</p></div>`;
   const live = enVivo(Lg), min = live || 999, h = rol() === 'jug' ? yo() : null, pid = h ? h.pid : -1;
   const cid = h ? Lg.pl[pid].c : (miClubDT() ? miClubDT().id : -1);
@@ -341,7 +369,7 @@ function vistaVivo(Lg) {
   const aviso = otroRol ? `<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><p style="margin:0 0 8px">🔁 Estás mirando como jugador. Para hacer los cambios del entretiempo pasá a tu rol de ${otroRol === 'dt' ? 'DT' : 'ayudante'}.</p><button class="pri" data-rol="${otroRol}" data-go="vivo">Pasar a ${otroRol === 'dt' ? 'DT' : 'ayudante'} y hacer cambios</button></div>`
     : rol() !== 'jug' && miClubDT() && !Lg.medio && F && !F.et && (m.h === cid || m.a === cid) ? '<p class="mut" style="margin:0 0 12px">🔁 Los cambios se hacen en el entretiempo. Ahora se está jugando el segundo tiempo.</p>' : '';
   return `${miS === 0 || miS === 1 ? panelET(Lg, m, miS, F) : aviso}<div class="grid g2"><div class="card">
-   <div class="row" style="justify-content:space-between"><span class="mut">Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">${vivoTxt(Lg)}</span>` : '<span class="chip">Final</span>'}</div>
+   <div class="row" style="justify-content:space-between"><span class="mut">${M.esClasico(Lg, m.h, m.a) ? '<b class="acc">🔥 CLÁSICO</b> · ' : ''}Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">${vivoTxt(Lg)}</span>` : '<span class="chip">Final</span>'}</div>
    <div class="score" style="margin:14px 0"><div>${escudo(Lg.clubs[m.h], 44)}<div><b>${esc(Lg.clubs[m.h].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(0)} de 11</span></div><div class="g">${g[0]} - ${g[1]}</div><div>${escudo(Lg.clubs[m.a], 44)}<div><b>${esc(Lg.clubs[m.a].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(1)} de 11</span></div></div>
    ${live ? `<div class="bar"><i style="width:${Math.min(100, live / 90 * 100)}%"></i></div>` : ''}
    ${!live && yoJ ? `<p style="margin-top:12px">Tu calificación: <b class="acc">${dec(m.rat[pid])}</b>${m.fig === pid ? ' · ⭐ ¡Fuiste la figura!' : ` · Figura: ${esc(Lg.pl[m.fig].n)}`}</p>` : ''}
@@ -444,6 +472,16 @@ function vistaClub(Lg) {
    ${c.pl.map(i => Lg.pl[i]).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos) || b.ov - a.ov).map(x => `<tr class="${x.id === h.pid ? 'me' : ''}"><td>${esc(x.n)}${x.h ? ' 👤' : ''}</td><td>${x.pos}</td><td class="n">${x.ov}</td><td class="n">${x.g}</td><td>${estadoJug(Lg, x, al)}</td></tr>`).join('')}</table></div></div></div>`;
 }
 
+function vistaCopa(Lg, miC) {
+  const C = Lg.copa; if (!C) return '<div class="card"><p class="mut">La copa arranca con la temporada.</p></div>';
+  const vivo = C.camp == null && (C.vivos.includes(miC) || C.espera.includes(miC)), pares = M.copaToca(Lg) || C.ronda < M.COPA_FECHAS.length ? M.copaPares(Lg) : [];
+  const par = pares.find(x => x.includes(miC)), prox = C.camp == null && C.ronda < M.COPA_FECHAS.length ? M.COPA_FECHAS[C.ronda] : null;
+  return `<div class="card" style="margin-bottom:16px"><h3>🏆 Copa ${M.PX[Lg.co].n} · temporada ${C.temp}</h3>
+   <p class="mut">Los 80 clubes del país por eliminación directa (si empatan, penales). Se juega a las <b>19:00</b>, en los días de las fechas ${M.COPA_FECHAS.join(', ')}. Los clubes con DT cobran un premio por cada ronda que pasan.</p>
+   ${C.camp != null ? `<p class="big acc">🏆 ${esc(Lg.clubs[C.camp].n)}</p><p class="mut">Campeón de la copa.</p>` : `<p>${prox ? `Próxima ronda: <b>${M.COPA_RONDAS[C.ronda]}</b>, el día de la fecha ${prox} a las 19:00. ` : ''}Quedan ${C.vivos.length + C.espera.length} clubes.</p>`}
+   ${miC >= 0 ? `<p>${vivo ? `<span class="chip y">Tu club sigue en carrera</span>${par ? ` · próximo rival: ${clubTxt(Lg, par[0] === miC ? par[1] : par[0])}` : ''}` : C.camp === miC ? '<span class="chip y">¡Tu club es el campeón!</span>' : '<span class="chip n">Tu club quedó eliminado</span>'}</p>` : ''}</div>
+  ${C.hist.slice().reverse().map((h, k) => `<div class="card" style="margin-bottom:12px"><h3>${M.COPA_RONDAS[h.r]} <span class="mut" style="font-size:15px">· fecha ${h.n}</span></h3><div class="scroll"><table>${h.res.filter(x => k === 0 || x[0] === miC || x[1] === miC).map(([a, b, ga, gb, pen]) => `<tr class="${a === miC || b === miC ? 'me' : ''}"><td class="w">${clubTxt(Lg, a)} <span class="mut">${M.DIVS[Lg.clubs[a].dv].slice(0, 3)}</span></td><td class="n"><b>${ga} - ${gb}</b>${pen != null ? ` <span class="mut">(pen. ${esc(Lg.clubs[pen].sh)})</span>` : ''}</td><td class="w">${clubTxt(Lg, b)} <span class="mut">${M.DIVS[Lg.clubs[b].dv].slice(0, 3)}</span></td></tr>`).join('') || '<tr><td class="mut">Tu club no jugó esta ronda.</td></tr>'}</table></div></div>`).join('')}`;
+}
 function vistaLiga(Lg0) {
   const miPais = (rol() === 'jug' ? G.jug : st()).pais, co = S.ligaCo || miPais, Lg = G.ligas[co];
   const miC = rol() === 'jug' ? Lg0.pl[yo().pid].c : (miClubDT() ? miClubDT().id : -1);
@@ -452,15 +490,18 @@ function vistaLiga(Lg0) {
   const ult = Lg.ult && !live ? Lg.ult.partidos.filter(m => m.d === dv) : [];
   const prox = M.partidosDe(Lg, dv, Lg.f + 1), mio = Lg === Lg0;
   const ids = new Set(Lg.divs[dv]); const gol = Lg.pl.filter(p => ids.has(p.c) && p.g > 0).sort((a, b) => b.g - a.g || a.id - b.id).slice(0, 10);
-  return `<div class="row" style="margin-bottom:14px"><select id="lpais" aria-label="País">${M.PAISES.map(p => `<option value="${p.id}" ${co === p.id ? 'selected' : ''}>${p.f} ${p.n}</option>`).join('')}</select>
-   <div class="opts">${M.DIVS.map((n, i) => `<button class="${dv === i ? 'sel' : ''}" data-dv="${i}">${n}</button>`).join('')}</div></div>
+  const modo = S.ligaModo || 'liga', cab = `<div class="row" style="margin-bottom:14px"><select id="lpais" aria-label="País">${M.PAISES.map(p => `<option value="${p.id}" ${co === p.id ? 'selected' : ''}>${p.f} ${p.n}</option>`).join('')}</select>
+   <div class="opts">${[['liga', '⚽ Liga'], ['copa', '🏆 Copa']].map(([k, n]) => `<button class="${modo === k ? 'sel' : ''}" data-lmodo="${k}">${n}</button>`).join('')}</div>
+   ${modo === 'liga' ? `<div class="opts">${M.DIVS.map((n, i) => `<button class="${dv === i ? 'sel' : ''}" data-dv="${i}">${n}</button>`).join('')}</div>` : ''}</div>`;
+  if (modo === 'copa') return cab + vistaCopa(Lg, mio ? miC : -1);
+  return `${cab}
   <div class="grid g2"><div class="card"><h3>${M.DIVS[dv]} División · Temporada ${Lg.temp}</h3><div class="scroll"><table>
    <tr><th>#</th><th>Club</th><th class="n">PJ</th><th class="n">G</th><th class="n">E</th><th class="n">P</th><th class="n">DG</th><th class="n">Pts</th></tr>
    ${tb.map((x, i) => `<tr class="${x.id === miC && mio ? 'me' : ''} ${i < M.SUBEN && dv > 0 ? 'zp' : ''} ${i >= M.NCLUB - M.SUBEN && dv < M.DIVS.length - 1 ? 'zr' : ''}"><td>${i + 1}</td><td>${clubTxt(Lg, x.id)}${Lg.clubs[x.id].dt ? ' <span class="mut" style="font-size:13px">📋</span>' : ''}${M.humanosEn(Lg, x.id) ? ` <span class="mut" style="font-size:13px">👤${M.humanosEn(Lg, x.id)}</span>` : ''}</td><td class="n">${x.pj}</td><td class="n">${x.g}</td><td class="n">${x.e}</td><td class="n">${x.p}</td><td class="n">${x.gf - x.gc}</td><td class="n"><b>${x.pts}</b></td></tr>`).join('')}
    </table></div><p class="mut" style="font-size:14px;margin-top:8px">${dv > 0 ? `Verde: suben ${M.SUBEN}. ` : ''}${dv < M.DIVS.length - 1 ? `Rojo: bajan ${M.SUBEN}. ` : ''}📋 = tiene DT · 👤 = personas en el plantel.</p></div>
   <div class="grid" style="align-content:start">
    ${ult.length ? `<div class="card"><h3>Resultados · fecha ${Lg.ult.k}</h3><table>${ult.map(m => `<tr><td class="w">${clubTxt(Lg, m.h)}</td><td class="n"><b>${m.gh} - ${m.ga}</b></td><td class="w">${clubTxt(Lg, m.a)}</td></tr>`).join('')}</table></div>` : ''}
-   ${prox.length ? `<div class="card"><h3>Próxima fecha (${Lg.f + 1} de ${M.NFECHAS})</h3><table>${prox.map(([a, b]) => `<tr><td class="w">${clubTxt(Lg, a)}</td><td class="mut">vs</td><td class="w">${clubTxt(Lg, b)}</td></tr>`).join('')}</table></div>` : ''}
+   ${prox.length ? `<div class="card"><h3>Próxima fecha (${Lg.f + 1} de ${M.NFECHAS})</h3><table>${prox.map(([a, b]) => `<tr><td class="w">${clubTxt(Lg, a)}</td><td class="mut">${M.esClasico(Lg, a, b) ? '🔥' : 'vs'}</td><td class="w">${clubTxt(Lg, b)}</td></tr>`).join('')}</table>${prox.some(([a, b]) => M.esClasico(Lg, a, b)) ? '<p class="mut" style="font-size:14px;margin-top:6px">🔥 = clásico (premio doble para el que gana).</p>' : ''}</div>` : ''}
    ${cardIdeal(Lg, dv)}
    <div class="card"><h3>Goleadores</h3>${gol.length ? `<table>${gol.map(p => `<tr><td>${esc(p.n)}${p.h ? ' 👤' : ''}</td><td class="mut">${esc(Lg.clubs[p.c].sh)}</td><td class="n"><b>${p.g}</b></td></tr>`).join('')}</table>` : '<p class="mut">Todavía no hay goles.</p>'}</div>
   </div></div>`;
@@ -638,7 +679,7 @@ function vistaDTCarrera(Lg) {
    <h3 style="margin-top:14px">Tu historia</h3><ul class="news">${D.hist.slice().reverse().map(x => `<li>${esc(conPesos(x.t))} <span class="mut">(temp. ${x.temp})</span></li>`).join('')}</ul></div>
   <div class="card"><h3>DTs de ${M.PX[Lg.co].f} ${M.PX[Lg.co].n}</h3><div class="scroll"><table><tr><th>DT</th><th>Club</th><th class="n">Títulos</th></tr>
    ${dts.map(({ x, c }) => `<tr class="${x.uid === D.uid ? 'me' : ''}"><td>${esc(x.nombre)}</td><td>${c ? clubTxt(Lg, c.id) + ` <span class="mut">${M.DIVS[c.dv]}</span>` : '<span class="mut">Sin club</span>'}</td><td class="n">${x.tit}</td></tr>`).join('')}</table></div>
-   <h3 style="margin-top:14px">Novedades</h3><ul class="news">${Lg.news.filter(x => x.u === D.uid).slice(0, 8).map(x => `<li>${esc(conPesos(x.t))}${/^Fecha \d+:/.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`).join('') || '<li class="mut">Nada por ahora.</li>'}</ul></div></div>`;
+   <h3 style="margin-top:14px">Novedades</h3><ul class="news">${Lg.news.filter(x => x.u === D.uid).slice(0, 8).map(x => `<li>${esc(conPesos(x.t))}${/^(Fecha \d+:|🏆 Copa|🔥 CLÁSICO)/u.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`).join('') || '<li class="mut">Nada por ahora.</li>'}</ul></div></div>`;
 }
 
 function vistaAjustes(Lg) {
@@ -672,8 +713,11 @@ function autoActividad() { // en las fechas adelantadas, tu jugador hace su acti
 function adelantar(n) {
   if (algunaLiga().medio) cerrarTiempos();
   for (let i = 0; i < n; i++) {
-    autoActividad(); G.adel++; const now = Date.now();
-    if (i === n - 1) jugarUna(now, VEL_RAPIDA, now + HT_RAPIDO); else { jugarUna(now - DAY, VEL, now - DAY + HT_MS); cerrarTiempos() }
+    autoActividad(); G.adel++; const now = Date.now(), copa = M.copaToca(algunaLiga());
+    if (i === n - 1) { // la última se ve en vivo; si ese día hay copa, primero la copa (36 segundos) y después la liga
+      if (copa) jugarCopas(now, VEL_RAPIDA);
+      const t = now + (copa ? 92 * VEL_RAPIDA : 0); jugarUna(t, VEL_RAPIDA, t + HT_RAPIDO);
+    } else { if (copa) jugarCopas(now - DAY - M.COPA_ANTES, VEL); jugarUna(now - DAY, VEL, now - DAY + HT_MS); cerrarTiempos() }
   }
   guardar(); S.view = 'vivo'; S.xiSel = null; toast(n === 1 ? '¡Arrancó la fecha!' : `Se jugaron ${n} fechas. Mirá la última en vivo.`); render();
 }
@@ -735,6 +779,8 @@ document.addEventListener('click', ev => {
   if (b.dataset.cdv) { leerEdit(); S.clubDv = +b.dataset.cdv; render(); return }
   if (b.dataset.merc) { S.merc = b.dataset.merc; render(); return }
   if (b.dataset.ideal) { S.ideal = b.dataset.ideal; render(); return }
+  if (b.dataset.vcopa != null) { S.vivoCopa = !!+b.dataset.vcopa; render(); return }
+  if (b.dataset.lmodo) { S.ligaModo = b.dataset.lmodo; render(); return }
   if (b.dataset.htf) { S.ht.f = b.dataset.htf; render(); return }
   if (b.dataset.mpos != null && !b.dataset.act) { S.mpos = b.dataset.mpos; render(); return }
   if (b.dataset.ed) { leerEdit(); const k = b.dataset.ed, v = +b.dataset.v; if (k === 'cam') S.edit.cam = v; else S.edit.esc[k] = v; render(); return }

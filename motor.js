@@ -137,6 +137,7 @@ function crearLiga(seed, co) {
     L.clubs.push({ id: i, n, sh, dv, c1: col[0], c2: col[1], q: Math.round((r() - .5) * 8), pl: [], dt: null, caja: CAJA_INI[dv], cam: 0, esc: { f: 0, d: 0, s: 0 } });
   }
   for (let d = 0; d < DIVS.length; d++) { L.divs.push(L.clubs.filter(c => c.dv === d).map(c => c.id)); L.res.push([]) }
+  rivales(L); iniciarCopa(L);
   L.clubs.forEach(c => { const m = mediaClub(L, c); POS.forEach(pos => { for (let i = 0; i < PLANTEL[pos]; i++) mkAI(L, r, c.id, pos, m) }) });
   // Jugadores libres (sin club) de cada nivel, para que los DTs puedan fichar gratis.
   MEDIA.forEach(m => POS.forEach(pos => { for (let i = 0; i < 4; i++) mkAI(L, r, -1, pos, m * P.cf) }));
@@ -172,7 +173,15 @@ function objetivosNuevos(L, h) {
 }
 const RACHA = 7; // cada 7 días seguidos entrenando, un premio
 const EQUIPO_MIN = 5, EQUIPO_BONUS = .1; // si entrenan 5 o más personas del club el mismo día, todos suman un 10% más
-const prestigio = h => (h.it.pre || []).reduce((s, id) => s + TX[id].pr, 0) + (h.tit || 0) * 15 + (h.premios || []).length * 10;
+// Clásicos: cada club tiene un rival de toda la vida. Ganar el clásico paga premio doble.
+function rivales(L) {
+  if (L.clubs.every(c => c.riv != null)) return;
+  // Se arman dentro de cada división, para que se enfrenten en la liga (después, con ascensos y descensos, pueden quedar separados).
+  const r = rng(L.seed, 'riv', L.co);
+  L.divs.forEach(div => { const ids = shuf(div.slice(), r); for (let i = 0; i + 1 < ids.length; i += 2) { L.clubs[ids[i]].riv = ids[i + 1]; L.clubs[ids[i + 1]].riv = ids[i] } });
+}
+const esClasico = (L, h, a) => L.clubs[h].riv === a;
+const prestigio = h => (h.it.pre || []).reduce((s, id) => s + TX[id].pr, 0) + (h.tit || 0) * 15 + (h.premios || []).length * 10 + (h.clasicos || 0) * 2;
 function salario(L, dv, nv) { return Math.max(100, Math.round(BASE[dv] * PX[L.co].cf * cl(1 + (nv - MEDIA[dv]) / 25, .6, 2.5) / 50) * 50) }
 const ganancia = (h, a, L) => { const v = h.atr[a]; let g = 2.2 * ((99 - v) / 54) ** 2; const e = h.it.ent ? TX[h.it.ent].mul : 1; g *= e; if (h.en < 35) g *= .5;
   if (L) { const c = L.clubs[L.pl[h.pid].c]; if (c && c.dt && c.ob && c.ob.cen) g *= 1 + .1 * c.ob.cen } return r2(Math.min(g, 99 - v)) };
@@ -534,10 +543,10 @@ function accionDT(L, uid, a) {
 
 // Economía de los clubes con DT, después de cada fecha.
 function economia(L, partidos, n) {
-  const res = {}; partidos.forEach(m => { res[m.h] = [m.gh, m.ga, 1, m.xi[0]]; res[m.a] = [m.ga, m.gh, 0, m.xi[1]] });
+  const res = {}; partidos.forEach(m => { res[m.h] = [m.gh, m.ga, 1, m.xi[0], m.clasico]; res[m.a] = [m.ga, m.gh, 0, m.xi[1], m.clasico] });
   L.clubs.forEach(c => {
     if (!c.dt) return; const D = L.dts[c.dt], cf = PX[L.co].cf, r0 = res[c.id] || [0, 0, 0, []];
-    const ing = { sponsor: Math.round(SPONSOR[c.dv] * cf), entradas: r0[2] ? Math.round(ENTRADA[c.dv] * cf * (1 + .25 * (c.ob.est || 0))) : 0, premios: r0[0] > r0[1] ? PREMIO_V[c.dv] : 0 };
+    const ing = { sponsor: Math.round(SPONSOR[c.dv] * cf), entradas: r0[2] ? Math.round(ENTRADA[c.dv] * cf * (1 + .25 * (c.ob.est || 0))) : 0, premios: r0[0] > r0[1] ? PREMIO_V[c.dv] * (r0[4] ? 2 : 1) : 0 };
     const pers = r0[3].filter(i => L.pl[i].h).length; ing.personas = pers * PREMIO_PERSONA[c.dv];
     const gas = { sueldos: planilla(L, c) };
     c.caja += ing.sponsor + ing.entradas + ing.premios + ing.personas - gas.sueldos;
@@ -696,6 +705,7 @@ function tabla(L, d, sin) {
 // Entre t y t2 está el entretiempo: el cuerpo técnico puede mandar cambios (acción 'entretiempo').
 function jugarFecha(L, t, vel, t2) {
   if (L.medio) segundoTiempo(L);
+  rivales(L); if (!L.copa) iniciarCopa(L);
   const k = L.f + 1, n = proxima(L);
   L.pl.forEach(p => { if (p.les > 0) p.les-- });
   const partidos = [];
@@ -732,7 +742,8 @@ function segundoTiempo(L) {
       h.est.pj++; h.est.g += g; h.est.as += as; h.est.cal += m.rat[p.id];
       if (g) { premio += g * Math.round(h.sueldo * .2); det.push(`${g} gol${g > 1 ? 'es' : ''}`) }
       if (as) { premio += as * Math.round(h.sueldo * .1); det.push(`${as} asistencia${as > 1 ? 's' : ''}`) }
-      if (gf > gc) { premio += Math.round(h.sueldo * .25); det.push('victoria') }
+      const cla = esClasico(L, m.h, m.a);
+      if (gf > gc) { premio += Math.round(h.sueldo * .25 * (cla ? 2 : 1)); det.push(cla ? '¡clásico ganado!' : 'victoria'); if (cla) h.clasicos = (h.clasicos || 0) + 1 }
       if (m.fig === p.id) { premio += Math.round(h.sueldo * .3); h.est.fig++; det.push('figura') }
       h.en = Math.max(0, h.en - Math.round((h.it.nut === 'n2' ? 4 : h.it.nut === 'n1' ? 6 : 8) * (espTipos(L, p).includes('ene') ? .5 : 1)));
       // Jugar también enseña un poquito.
@@ -752,7 +763,7 @@ function segundoTiempo(L) {
         const t = mm.tit[s].includes(p.id), f = mm.xi[s].includes(p.id), g = mm.st.g[p.id] || 0, as = mm.st.as[p.id] || 0, q = mm.ps && mm.ps[s] && mm.ps[s][p.id];
         como = (t && f ? 'Jugaste los 90 minutos' : t ? 'Jugaste el primer tiempo' : 'Entraste en el segundo tiempo') + (q && q !== p.pos ? ` (fuera de tu puesto, de ${POSN[q].toLowerCase()})` : '') + ` · calificación ${String(mm.rat[p.id]).replace('.', ',')}` + (g ? ` · ${g} gol${g > 1 ? 'es' : ''}` : '') + (as ? ` · ${as} asistencia${as > 1 ? 's' : ''}` : '') + (mm.fig === p.id ? ' · ⭐ figura' : '');
       } else como = p.les > 0 && !mm.les.some(x => x[0] === p.id) ? 'No jugaste: estabas lesionado' : !enCondiciones(L, h) ? 'No jugaste: ese día no entrenaste' : 'Fuiste suplente y no entraste';
-      noticia(L, `Fecha ${k}: ${gf > gc ? 'ganaron' : gf < gc ? 'perdieron' : 'empataron'} ${gf} a ${gc} contra ${rival.n}. ${como}.`, h.uid);
+      noticia(L, `${esClasico(L, mm.h, mm.a) ? '🔥 CLÁSICO · ' : ''}Fecha ${k}: ${gf > gc ? 'ganaron' : gf < gc ? 'perdieron' : 'empataron'} ${gf} a ${gc} contra ${rival.n}. ${como}.`, h.uid);
     }
     if (j && j[0].les.some(([i]) => i === p.id)) noticia(L, `Te lesionaste: te perdés ${p.les - 1} fecha${p.les - 1 > 1 ? 's' : ''}. El kinesiólogo te puede recuperar antes.`, h.uid);
     h.ofertas = h.ofertas.filter(o => o.hasta >= n + 1);
@@ -764,8 +775,8 @@ function segundoTiempo(L) {
     if (h.banco >= BANCO_MAX && !h.libre) { h.libre = 1; noticia(L, `Estuviste ${BANCO_MAX} fechas seguidas en el banco: si querés, te podés ir gratis a otro club.`, h.uid) }
     sync(L, h);
   });
-  economia(L, partidos.map(m => ({ h: m.h, a: m.a, gh: m.gh, ga: m.ga, xi: m.tit })), n);
-  L.ult = { n, temp: L.temp, k, t: u.t, vel: u.vel, t2: u.t2, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.jug, tit: m.tit, en: m.xi, ps: m.ps, rat: m.rat, fig: m.fig })), ideal: idealFecha };
+  economia(L, partidos.map(m => ({ h: m.h, a: m.a, gh: m.gh, ga: m.ga, xi: m.tit, clasico: esClasico(L, m.h, m.a) })), n);
+  L.ult = { n, temp: L.temp, k, t: u.t, vel: u.vel, t2: u.t2, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, cla: esClasico(L, m.h, m.a) ? 1 : 0, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.jug, tit: m.tit, en: m.xi, ps: m.ps, rat: m.rat, fig: m.fig })), ideal: idealFecha };
   L.medio = 0; L.f = k; L.total = n;
   if (k === MITAD) ofertas(L, 'mitad');
   if (k === 10 || k === 29) ofertas(L, 'rep', h => h.it.rep);
@@ -791,6 +802,60 @@ function ofertas(L, cuando, filtro) {
     h.ofertas = h.ofertas.filter(o => o.dt).concat(c.map(({ c }, i) => ({ id: `${L.temp}-${L.total}-${i}`, c: c.id, s: Math.max(h.sueldo, Math.round(salario(L, c.dv, nv) * (1 + r() * .2) * (rep ? 1.15 : 1) / 50) * 50), hasta: L.total + 3 })));
     if (h.ofertas.length) noticia(L, `${cuando === 'rep' ? 'Tu representante te consiguió ofertas. ' : ''}Tenés ${h.ofertas.length} oferta${h.ofertas.length > 1 ? 's' : ''} de otros clubes. Tenés 3 días para decidir.`, h.uid);
   });
+}
+
+// ===================== Copa nacional =====================
+// Los 80 clubes del país, por eliminación directa. Se juega a las 19:00 de Argentina (3 horas antes de la liga),
+// en los días de las fechas de COPA_FECHAS. Ronda 1: los 32 de abajo juegan entre ellos; después 64, 32, 16, 8, semis y final.
+const COPA_FECHAS = [3, 8, 13, 18, 23, 28, 33], COPA_ANTES = 3 * 36e5;
+const COPA_RONDAS = ['Primera ronda', '32avos de final', '16avos de final', 'Octavos de final', 'Cuartos de final', 'Semifinal', 'Final'];
+const COPA_PREMIO = [5000, 8000, 12000, 20000, 35000, 60000, 100000], COPA_CAMPEON = 300000;
+function iniciarCopa(L) {
+  const orden = L.divs.flatMap(ids => tabla(L, L.divs.indexOf(ids)).map(x => x.id)); // Primera arriba, Cuarta abajo
+  L.copa = { temp: L.temp, ronda: 0, vivos: orden.slice(0, orden.length - 32), espera: orden.slice(-32), hist: [], ult: null, camp: null };
+}
+// ¿Toca jugar una ronda de copa antes de la próxima fecha de liga?
+const copaToca = L => !!(L.copa && L.copa.ronda < COPA_FECHAS.length && !L.copa.camp && COPA_FECHAS[L.copa.ronda] === L.f + 1 && !L.medio);
+// Los cruces de la próxima ronda. Primera ronda: los 32 de abajo entre sí; después, los que siguen vivos (el mejor contra el peor).
+function copaPares(L) {
+  const C = L.copa; if (!C || C.camp || C.ronda >= COPA_FECHAS.length) return [];
+  const jugando = C.ronda === 0 ? C.espera : C.vivos, pares = [];
+  for (let i = 0; i < jugando.length / 2; i++) pares.push([jugando[i], jugando[jugando.length - 1 - i]]);
+  return pares;
+}
+function jugarCopa(L, t, vel) {
+  if (!copaToca(L)) return null;
+  const C = L.copa, r = C.ronda, n = proxima(L), pares = copaPares(L);
+  L.pl.forEach(p => { if (p.les > 0 && p.copaLes !== n) { p.les--; p.copaLes = n } }); // una lesión cuenta una vez por día
+  const partidos = pares.map(([h, a], i) => {
+    const rr = rng(L.seed, 'copa', L.temp, r, i), m = simular(L, h, a, rr);
+    let pen = null; if (m.gh === m.ga) pen = rr() < .5 + (lineas(L, m.tit[0]).med - lineas(L, m.tit[1]).med) / 60 ? h : a;
+    m.les.forEach(([j, f]) => L.pl[j].les = Math.max(L.pl[j].les || 0, f - 1));
+    m.ev.forEach(e => { if (e[1] === 'gol') { const p = L.pl[e[3]]; p.gc = (p.gc || 0) + 1 } });
+    return { h, a, gh: m.gh, ga: m.ga, pen, ev: m.ev, xi: m.jug, tit: m.tit, en: m.xi, ps: m.ps, rat: m.rat, fig: m.fig, st: m.st };
+  });
+  const gan = x => x.gh > x.ga ? x.h : x.ga > x.gh ? x.a : x.pen;
+  const ganadores = partidos.map(gan);
+  C.vivos = r === 0 ? C.vivos.concat(ganadores) : ganadores; C.espera = [];
+  C.hist.push({ r, n, res: partidos.map(x => [x.h, x.a, x.gh, x.ga, x.pen]) });
+  C.ult = { r, n, temp: L.temp, t: t || 0, vel: vel || 6000, partidos: partidos.map(x => ({ h: x.h, a: x.a, gh: x.gh, ga: x.ga, pen: x.pen, ev: x.ev, xi: x.xi, tit: x.tit, en: x.en, ps: x.ps, rat: x.rat, fig: x.fig })) };
+  C.ronda = r + 1;
+  // Premios para los clubes con DT que pasan de ronda, y novedades para las personas.
+  partidos.forEach(x => {
+    const g = gan(x), pierde = g === x.h ? x.a : x.h;
+    if (L.clubs[g].dt) L.clubs[g].caja += COPA_PREMIO[r];
+    [x.h, x.a].forEach(cid => { const sale = cid === pierde, riv = L.clubs[cid === x.h ? x.a : x.h];
+      const txt = `🏆 Copa (${COPA_RONDAS[r]}): ${L.clubs[x.h].sh} ${x.gh}-${x.ga} ${L.clubs[x.a].sh}${x.pen != null ? ` (penales para ${L.clubs[x.pen].sh})` : ''}. ${sale ? `Quedaron eliminados contra ${riv.n}.` : r === COPA_RONDAS.length - 1 ? '¡SON CAMPEONES DE LA COPA!' : `¡Pasan a ${COPA_RONDAS[r + 1].toLowerCase()}!`}`;
+      L.clubs[cid].pl.forEach(i => { const p = L.pl[i]; if (p.h) noticia(L, txt, p.h) }); if (L.clubs[cid].dt) staff(L.clubs[cid]).forEach(u => noticia(L, txt, u)) });
+    // Las personas que jugaron: un poco de cansancio y premio si ganaron.
+    x.xi.forEach((xi, s) => xi.forEach(i => { const p = L.pl[i]; if (!p.h) return; const h = L.hum[p.h]; h.en = Math.max(0, h.en - 6); if ((s ? x.a : x.h) === g) h.plata += Math.round(h.sueldo * .5); sync(L, h) }));
+  });
+  if (C.vivos.length === 1) {
+    const c = L.clubs[C.vivos[0]]; C.camp = c.id; noticia(L, `🏆 ${c.n} es el campeón de la Copa (temporada ${L.temp}).`);
+    if (c.dt) { c.caja += COPA_CAMPEON; staff(c).forEach(u => { const D = L.dts[u]; if (D) { D.tit++; D.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de la Copa con ${c.n}.` }) } }) }
+    c.pl.forEach(i => { const p = L.pl[i]; if (p.h) { const h = L.hum[p.h]; h.tit++; h.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de la Copa con ${c.n}.` }) } });
+  }
+  return C.ult;
 }
 
 // ===================== equipo ideal y premios =====================
@@ -887,8 +952,8 @@ function finTemporada(L) {
     h.est = { pj: 0, g: 0, as: 0, cal: 0, fig: 0 };
   });
   L.divs = nuevos.map(ids => shuf(ids, r)); L.res = L.divs.map(() => []);
-  L.pl.forEach(p => { p.g = 0; p.as = 0; p.pj = 0; p.cal = 0 });
-  L.temp++; L.f = 0;
+  L.pl.forEach(p => { p.g = 0; p.as = 0; p.pj = 0; p.cal = 0; p.gc = 0 });
+  L.temp++; L.f = 0; iniciarCopa(L);
   Object.values(L.hum).forEach(h => objetivosNuevos(L, h));
   ofertas(L, 'fin');
 }
@@ -902,7 +967,7 @@ const debidas = (inicio, ms) => ms < inicio ? 0 : Math.floor((ms - inicio) / DAY
 
 const API = {
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
-  rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
+  rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
   TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, CAM_PREM, FORMA_PREM, SIM_PREM, PRECIO_EDIT_USD, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
   FORMS, MAX_AY, FUERA, asignar, nivelEn, formDe, staff, nivelLibreMax, crearAyudante, crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo

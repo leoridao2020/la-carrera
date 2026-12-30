@@ -31,6 +31,8 @@ En ⚙️ (modo prueba) podés jugar fechas sin esperar a las 22:00, sumar "juga
 - **Para jugar hay que entrenar ese día:** la fecha es todos los días a las 22:00 y juegan los que entrenaron ese día. Una persona que no entrenó solo juega si en su puesto no queda nadie más disponible (entra la mejor). En los clubes sin DT, la IA pone a los mejores de cada puesto (4-3-3), personas o no. En los clubes con DT, decide el DT.
 - **Club inicial:** al crear el jugador te llegan **3 ofertas** de clubes de Tercera o Cuarta (con sueldo, personas en el plantel y chances de ser titular) y elegís una. La primera siempre es del club que ya tiene más personas, así los planteles se van llenando de gente.
 - **Novedades:** después de cada fecha te cuenta cómo jugaste (titular o no, calificación, goles) o por qué no jugaste. En el partido en vivo ves los dos equipos: quiénes están en la cancha y quiénes en el banco.
+- **Copa nacional:** los 80 clubes de cada país por eliminación directa (con penales si empatan), a las **19:00**, en los días de las fechas 3, 8, 13, 18, 23, 28 y 33. Los clubes con DT cobran premio por cada ronda que pasan.
+- **Clásicos:** cada club tiene un rival de toda la vida; ganar el clásico paga premio doble.
 - **Racha:** cada 7 días seguidos entrenando, un premio en plata.
 - **Entrenamiento en equipo:** si 5 o más personas del club entrenan el mismo día, todos suman un 10% extra.
 - **Especialidades:** a nivel 55 y 65 se desbloquean (dos por posición, por ejemplo Definidor o Muralla) y se notan en el partido.
