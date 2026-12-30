@@ -25,6 +25,13 @@ if [ -z "$ID" ]; then echo "Creando la base de datos…"; $W d1 create la-planti
 sed -i "s/ID_DE_LA_BASE/$ID/" wrangler.toml
 $W d1 migrations apply la-plantilla --remote
 VARS=()
+if [ -n "${MP_ACCESS_TOKEN:-}" ]; then
+  MP_ACCESS_TOKEN="$(limpiar "$MP_ACCESS_TOKEN")"
+  echo "Token de Mercado Pago: ${#MP_ACCESS_TOKEN} caracteres, empieza con ${MP_ACCESS_TOKEN:0:8}"
+  C=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $MP_ACCESS_TOKEN" https://api.mercadopago.com/users/me || echo 0)
+  if [ "$C" = "200" ]; then echo "Mercado Pago aceptó el token: se cobra de verdad."
+  else echo "Mercado Pago NO aceptó el token (respuesta $C): sigue en modo prueba."; MP_ACCESS_TOKEN=""; fi
+fi
 if [ -n "${MP_ACCESS_TOKEN:-}" ]; then VARS+=(--var BETA:0); fi
 [ -n "${PRECIO_CLUB:-}" ] && VARS+=(--var "PRECIO_CLUB:$PRECIO_CLUB")
 [ -n "${PRECIO_CLUB_SEGUNDA:-}" ] && VARS+=(--var "PRECIO_CLUB_SEGUNDA:$PRECIO_CLUB_SEGUNDA")
