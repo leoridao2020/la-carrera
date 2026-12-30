@@ -163,6 +163,31 @@ function vistaChat(Lg) {
    <div id="chbox" class="chat">${ch.msgs.map(m => `<div class="msg ${m.uid === NET.uid ? 'mio' : ''}"><b>${esc(m.nombre)}</b><span>${esc(m.txt)}</span><small>${new Date(m.ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') || '<p class="mut">Todavía no hay mensajes. ¡Arrancá vos!</p>'}</div>
    <form id="fchat" class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="chtxt" maxlength="300" placeholder="Escribí un mensaje…" autocomplete="off" style="flex:1"><button class="pri" type="submit">Mandar</button></form>${S.chatErr ? `<p class="badc">${esc(S.chatErr)}</p>` : ''}</div>`;
 }
+// Tribuna: chat global. Se lee de la caché de Cloudflare (la base de datos ni se entera) y solo con la pestaña abierta.
+const mutes = () => { try { return JSON.parse(localStorage.getItem('lp_mute') || '[]') } catch { return [] } };
+async function traerTribuna() {
+  if (!ONLINE() || S.view !== 'tribuna') return;
+  let r; try { r = await (await fetch('/api/tribuna', { credentials: 'same-origin' })).json() } catch { return }
+  if (!r || !r.msgs) return; const ult = r.msgs.length ? r.msgs[r.msgs.length - 1].id : 0;
+  if (S.trib && S.trib.ult === ult && S.trib.n === r.msgs.length) return;
+  const box0 = $('#trbox'), abajo = !box0 || box0.scrollHeight - box0.scrollTop - box0.clientHeight < 60;
+  S.trib = { msgs: r.msgs, ult, n: r.msgs.length }; const ab = document.activeElement && document.activeElement.id === 'trtxt', val = ab ? $('#trtxt').value : null;
+  render(); if (ab) { const i = $('#trtxt'); if (i) { i.value = val; i.focus() } } const box = $('#trbox'); if (box && abajo) box.scrollTop = box.scrollHeight;
+}
+function vistaTribuna() {
+  if (!ONLINE()) return '<div class="card"><h3>🌎 Tribuna</h3><p class="mut">La Tribuna es el chat de todo el juego: funciona cuando el juego está online.</p></div>';
+  if (!S.trib) { setTimeout(traerTribuna, 0); }
+  const mu = mutes(), ms = ((S.trib && S.trib.msgs) || []).filter(m => !mu.includes(m.uid)), hora = ts => new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  return `<div class="card"><h3>🌎 Tribuna</h3><p class="mut" style="font-size:14px">El chat de todo el juego: jugadores y DTs de todos los países. Sin insultos ni links. Si alguien se zarpa, tocá 🚩 para reportarlo o 🔇 para dejar de verlo.</p>
+   <div id="trbox" class="chat">${ms.map(m => `<div class="msg ${m.uid === NET.uid ? 'mio' : ''}"><b>${M.PX[m.pais] ? M.PX[m.pais].f + ' ' : ''}${esc(m.n)}</b><span>${esc(m.txt)}</span><small>${hora(m.ts)}${m.uid !== NET.uid ? ` · <button type="button" class="lnk" data-act="trRep" data-id="${m.id}" title="Reportar">🚩</button> <button type="button" class="lnk" data-act="trMute" data-uid="${esc(m.uid)}" title="Dejar de ver">🔇</button>` : ''}${NET.admin ? ` · <button type="button" class="lnk" data-act="trBorrar" data-id="${m.id}">🗑️</button> <button type="button" class="lnk" data-act="trBan" data-id="${m.id}">⛔</button>` : ''}</small></div>`).join('') || `<p class="mut">${S.trib ? 'Todavía no hay mensajes. ¡Arrancá vos!' : 'Cargando…'}</p>`}</div>
+   ${tieneRol() ? `<form id="ftrib" class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="trtxt" maxlength="200" placeholder="Escribí en la Tribuna…" autocomplete="off" style="flex:1"><button class="pri" type="submit">Mandar</button></form>` : ''}
+   ${mu.length ? `<p class="mut" style="font-size:13px;margin-top:8px">Silenciaste a ${mu.length} ${mu.length === 1 ? 'persona' : 'personas'}. <button type="button" class="lnk" data-act="trUnmute">Volver a ver a todos</button></p>` : ''}</div>`;
+}
+document.addEventListener('submit', async ev => {
+  if (ev.target.id !== 'ftrib') return; ev.preventDefault(); const i = $('#trtxt'), txt = i.value.trim(); if (!txt) return;
+  const rl = rol(), r = await api('/api/tribuna/mandar', { rol: rl, pais: G[rl].pais, txt }); if (r.err) return toast(r.err, 1);
+  i.value = ''; S.trib = S.trib ? { ...S.trib, ult: -1 } : null; setTimeout(traerTribuna, 300);
+});
 document.addEventListener('submit', async ev => {
   if (ev.target.id !== 'fchat') return; ev.preventDefault(); const i = $('#chtxt'), txt = i.value.trim(); if (!txt) return;
   i.value = ''; const r = await api('/api/chat', { rol: rol(), txt }); if (r.err) toast(r.err, 1); traerChat();
@@ -316,9 +341,9 @@ const golesHasta = (m, min) => { const g = [0, 0]; m.ev.forEach(e => { if (e[1] 
 
 // ===================== marco de la página =====================
 const TABS = {
-  jug: [['inicio', 'Mi jugador'], ['vivo', 'Partido'], ['club', 'Mi club'], ['vest', '💬'], ['liga', 'Liga'], ['tienda', 'Tienda'], ['carrera', 'Carrera'], ['ajustes', '⚙️']],
-  ay: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['vest', '💬'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']],
-  dt: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['vest', '💬'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']]
+  jug: [['inicio', 'Mi jugador'], ['vivo', 'Partido'], ['club', 'Mi club'], ['vest', '💬'], ['tribuna', '🌎 Tribuna'], ['liga', 'Liga'], ['tienda', 'Tienda'], ['carrera', 'Carrera'], ['ajustes', '⚙️']],
+  ay: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['vest', '💬'], ['tribuna', '🌎 Tribuna'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']],
+  dt: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['vest', '💬'], ['tribuna', '🌎 Tribuna'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']]
 };
 function render() {
   const app = $('#app');
@@ -328,7 +353,7 @@ function render() {
   ponerAlDia();
   const r = rol(), Lg = L(), live = enVivo(Lg) || faseCopa(Lg), tabs = TABS[r];
   if (!tabs.some(t => t[0] === S.view)) S.view = tabs[0][0];
-  const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, vest: vistaChat, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
+  const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, vest: vistaChat, tribuna: vistaTribuna, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
   const cDT = r !== 'jug' ? miClubDT() : null, plata = r !== 'jug' ? (cDT ? cDT.caja : null) : yo().plata, h = yo();
   if (!S.guia && !guiaVista(r)) setTimeout(() => { if (!S.guia && !guiaVista(rol())) abrirGuia(rol()) }, 300);
   app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Plantilla</b></span>${ONLINE() ? '' : '<span class="chip a">Modo local</span>'}
@@ -957,6 +982,10 @@ document.addEventListener('click', ev => {
   const a = b.dataset.act; if (!a) return;
   if (a === 'crear') return crear();
   if (a === 'cambiarLogin') { S.registro = !S.registro; render(); return }
+  if (a === 'trRep') { preguntar('¿Reportar este mensaje? Si lo reportan varias personas, se oculta.', () => api('/api/tribuna/reportar', { id: +b.dataset.id }).then(r => { toast(r.err || r.msg, !!r.err); S.trib = null; traerTribuna() })); return }
+  if (a === 'trMute') { const m = mutes(); m.push(b.dataset.uid); try { localStorage.setItem('lp_mute', JSON.stringify([...new Set(m)])) } catch { } toast('Listo: ya no vas a ver sus mensajes.'); render(); return }
+  if (a === 'trUnmute') { try { localStorage.removeItem('lp_mute') } catch { } render(); return }
+  if (a === 'trBorrar' || a === 'trBan') { preguntar(a === 'trBan' ? '¿Bloquear a esta persona? Se borran todos sus mensajes y no puede volver a escribir en la Tribuna.' : '¿Borrar este mensaje?', () => api('/api/tribuna/borrar', { id: +b.dataset.id, banear: a === 'trBan' }).then(r => { if (r.err) toast(r.err, 1); S.trib = null; traerTribuna(); setTimeout(() => { S.trib = null; traerTribuna() }, 3500) })); return }
   if (a === 'sugerir') { const t = (S.sgtxt || '').trim(); if (t.length < 3) return toast('Escribí tu sugerencia.', 1); b.disabled = true; api('/api/sugerencia', { txt: t }).then(r => { if (r.err) toast(r.err, 1); else { S.sgtxt = ''; toast(r.msg); if (S.sug) S.sug = null } render() }); return }
   if (a === 'verSug') { api('/api/sugerencias').then(r => { if (r.err) toast(r.err, 1); else S.sug = r.lista; render() }); return }
   if (a === 'borrarSug') { preguntar('¿Borrar esta sugerencia?', () => api('/api/sugerencias/borrar', { id: +b.dataset.id }).then(() => { S.sug = (S.sug || []).filter(x => x.id !== +b.dataset.id); render() })); return }
@@ -1045,6 +1074,7 @@ setInterval(() => {
   const vivo = Lg && (enVivo(Lg) || faseCopa(Lg) || Lg.medio || cerca);
   if (Date.now() - tSync > (vivo ? 15000 : 60000)) { tSync = Date.now(); sincronizar() }
   if (S.view === 'vest' && Date.now() - (S.tChat || 0) > 6000) { S.tChat = Date.now(); traerChat() }
+  if (S.view === 'tribuna' && Date.now() - (S.tTrib || 0) > 5000) { S.tTrib = Date.now(); traerTribuna() }
 }, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ONLINE()) { tSync = Date.now(); sincronizar() } });
 setInterval(() => {

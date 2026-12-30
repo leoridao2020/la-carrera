@@ -970,7 +970,14 @@ const proximaHora = ms => Math.ceil((ms - HORA_UTC * 36e5) / DAY) * DAY + HORA_U
 // Cuántas fechas deberían estar jugadas a esa hora.
 const debidas = (inicio, ms) => ms < inicio ? 0 : Math.floor((ms - inicio) / DAY) + 1;
 
+// Chat: tapa las malas palabras con asteriscos y avisa si el mensaje trae un link (no se permiten).
+function censurar(txt) {
+  return String(txt || '').split(/(\s+)/).map(w => { const n = norm(w).replace(/ /g, ''); return n && MALAS.some(m => n.startsWith(m)) ? '*'.repeat(Math.min(w.length, 6)) : w }).join('');
+}
+const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
+
 const API = {
+  censurar, tieneLink,
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,

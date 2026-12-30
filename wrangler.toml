@@ -14,9 +14,17 @@ run_worker_first = ["/api/*"]   # la API siempre la contesta el Worker, nunca la
 name = "LIGA"
 class_name = "Liga"
 
+[[durable_objects.bindings]]
+name = "TRIBUNA"
+class_name = "Tribuna"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Liga"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Tribuna"]
 
 [[d1_databases]]
 binding = "DB"

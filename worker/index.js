@@ -3,6 +3,7 @@ import M from '../motor.js';
 import { hashClave, crearToken, leerToken, cookie, nuevoUid } from './auth.js';
 import { avisar } from './push.js';
 export { Liga } from './liga.js';
+export { Tribuna } from './tribuna.js';
 
 const J = (o, st = 200, h = {}) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h } });
 const err = (m, st = 400) => J({ err: m }, st);
@@ -25,6 +26,9 @@ async function config(env) {
   return (CFG = { inicio: +c.inicio, seed: c.seed, copaSel: +(c.copaSel || 0) });
 }
 const liga = (env, co) => env.LIGA.get(env.LIGA.idFromName(co));
+const tribuna = env => env.TRIBUNA.get(env.TRIBUNA.idFromName('global'));
+// La Tribuna se lee desde la caché de Cloudflare: todos los que la miran comparten la misma respuesta por unos segundos.
+const CLAVE_TRIB = 'https://cache.la-plantilla/tribuna', TTL_TRIB = 3;
 async function base(env, co) { const c = await config(env); return { co, inicio: c.inicio, seed: c.seed } }
 async function roles(env, uid) { const r = await env.DB.prepare('SELECT rol, pais FROM roles WHERE uid = ?').bind(uid).all(); return Object.fromEntries(r.results.map(x => [x.rol, x.pais])) }
 // Caché de 30 segundos de cada liga en el borde de Cloudflare: casi todas las consultas se contestan sin despertar a la liga.
@@ -108,9 +112,32 @@ export default {
         if (id && (b.type === 'payment' || url.searchParams.get('type') === 'payment' || url.searchParams.get('topic') === 'payment')) ctx.waitUntil(revisarPago(env, id).catch(() => null));
         return J({ ok: 1 });
       }
+      if (p === '/api/tribuna' && met === 'GET') {
+        const cache = caches.default, hit = await cache.match(CLAVE_TRIB); if (hit) return new Response(hit.body, hit);
+        const res = new Response(JSON.stringify(await tribuna(env).lista()), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${TTL_TRIB}` } });
+        ctx.waitUntil(cache.put(CLAVE_TRIB, res.clone())); return res;
+      }
       if (!uid) return err('Tenés que entrar con tu cuenta.', 401);
       // ---- tu cuenta y tus roles ----
       if (p === '/api/yo') { const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first(); if (!u) return err('Cuenta inexistente.', 401); const c = await config(env); return J({ uid, email: u.email, admin: esAdmin(env, u.email), roles: await roles(env, uid), inicio: c.inicio, ahora: Date.now(), beta: env.BETA === '1' || !env.MP_TOKEN, prueba: env.PRUEBA === '1' }) }
+      // ---- Tribuna (chat global): no usa la base D1, salvo para saber si sos el creador al moderar ----
+      if (p.startsWith('/api/tribuna/') && met === 'POST') {
+        const b = await leerJSON(req), olvidar = () => caches.default.delete(CLAVE_TRIB);
+        if (p === '/api/tribuna/mandar') {
+          const pais = String(b.pais || ''), rol = b.rol; if (!PAISES.has(pais) || !ROLES.includes(rol)) return err('Datos incompletos.');
+          const quien = L => { if (rol === 'jug') { const h = L.hum[uid]; return h && h.nombre } const D = L.dts && L.dts[uid]; return D && D.nombre && (D.nombre + (D.rol === 'ay' ? ' (ayudante)' : ' (DT)')) };
+          const n = quien(await ligaObj(env, ctx, pais)) || quien(await ligaObj(env, ctx, pais, true)); if (!n) return err('Creá tu personaje para escribir en la Tribuna.');
+          const txt = String(b.txt || '').replace(/\s+/g, ' ').trim().slice(0, 200); if (!txt) return err('Escribí algo.');
+          if (M.tieneLink(txt)) return err('En la Tribuna no se pueden mandar links.');
+          const r = await tribuna(env).mandar({ uid, n, pais, rol, txt: M.censurar(txt) }); if (r.ok) await olvidar(); return J(r);
+        }
+        if (p === '/api/tribuna/reportar') { const r = await tribuna(env).reportar({ uid, id: +b.id || 0 }); await olvidar(); return J(r) }
+        if (p === '/api/tribuna/borrar') {
+          const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first();
+          if (!u || !esAdmin(env, u.email)) return err('Solo el creador del juego puede borrar mensajes.', 403);
+          const r = await tribuna(env).borrar({ id: +b.id || 0, banear: !!b.banear }); await olvidar(); return J(r);
+        }
+      }
       // ---- caja de sugerencias ----
       if (p === '/api/sugerencia' && met === 'POST') {
         const b = await leerJSON(req), txt = String(b.txt || '').trim().slice(0, 1500);
