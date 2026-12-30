@@ -496,25 +496,15 @@ const iconos = x => `${x.fig ? '⭐' : ''}${'⚽'.repeat(x.g)}${'🅰️'.repeat
 const nota = r => r == null ? '–' : String(r).replace('.', ',');
 const FILAS_EST = [['Goles', 'goles'], ['Remates', 'remates'], ['Al arco', 'arco'], ['Atajadas', 'atajadas'], ['Palos', 'palos'], ['Amarillas', 'ama'], ['Rojas', 'roja'], ['Promedio de calificación', 'prom']];
 function resumenPartido(Lg, m, amis) {
-  const D = datosPartido(Lg, m, amis), c = [Lg.clubs[m.h], Lg.clubs[m.a]], v = (() => { try { return localStorage.getItem('lp_resvar') || 'a' } catch { return 'a' } })();
+  const D = datosPartido(Lg, m, amis), c = [Lg.clubs[m.h], Lg.clubs[m.a]];
   const val = (k, s) => k === 'prom' ? (D.est[s].prom == null ? '–' : nota(Math.round(D.est[s].prom * 10) / 10)) : D.est[s][k];
-  const filas = FILAS_EST.filter(([, k]) => !(amis && k === 'les'));
-  if (v === 'a') { // A: dos tarjetas lado a lado (estadísticas | jugadores de los dos equipos)
-    const tab = s => `<h4 style="margin:10px 0 4px">${escudo(c[s], 18)} ${esc(c[s].n)}</h4><table>${D.jugs[s].map(x => `<tr${x.fig ? ' class="me"' : ''}><td class="mut" style="font-size:12px">${x.pos}</td><td>${esc(apellido(x.n))}${x.h ? ' 👤' : ''} <span style="font-size:13px">${iconos(x)}</span></td><td class="n"><b style="color:${notaCol(x.r)}">${nota(x.r)}</b></td></tr>`).join('')}</table>`;
-    return `<div class="grid g2" style="margin-top:12px"><div class="card"><h3>📊 Estadísticas</h3><table><tr><th class="n">${esc(c[0].sh)}</th><th></th><th class="n">${esc(c[1].sh)}</th></tr>${filas.map(([n, k]) => `<tr><td class="n"><b>${val(k, 0)}</b></td><td class="mut" style="text-align:center">${n}</td><td class="n"><b>${val(k, 1)}</b></td></tr>`).join('')}</table></div>
-     <div class="card"><h3>👥 Jugadores</h3>${tab(0)}${tab(1)}</div></div>`;
-  }
-  if (v === 'b') { // B: estilo transmisión: barras comparativas arriba y los dos planteles en columnas
-    const barra = (n, k) => { const a = +String(val(k, 0)).replace(',', '.') || 0, b = +String(val(k, 1)).replace(',', '.') || 0, t = a + b || 1;
-      return `<div style="margin:8px 0"><div class="row" style="justify-content:space-between;font-size:14px"><b>${val(k, 0)}</b><span class="mut">${n}</span><b>${val(k, 1)}</b></div><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:#0a2219"><i style="width:${a / t * 100}%;background:${c[0].c1}"></i><i style="flex:1"></i><i style="width:${b / t * 100}%;background:${c[1].c1}"></i></div></div>` };
-    const col = s => `<div><div class="row" style="gap:6px;margin-bottom:6px">${escudo(c[s], 22)}<b>${esc(c[s].sh)}</b></div>${D.jugs[s].map(x => `<div class="row" style="justify-content:space-between;gap:4px;padding:5px 0;border-bottom:1px solid var(--ln);flex-wrap:nowrap"><span style="font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(apellido(x.n))}${x.h ? '👤' : ''} ${iconos(x)}</span><b style="flex:none;background:${notaCol(x.r)};color:#0b2a1f;border-radius:6px;padding:1px 6px;font-size:13px">${nota(x.r)}</b></div>`).join('')}</div>`;
-    return `<div class="card" style="margin-top:12px"><h3>📊 Estadísticas del partido</h3>${filas.map(([n, k]) => barra(n, k)).join('')}</div>
-     <div class="card" style="margin-top:12px"><h3>👥 Cómo jugaron</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${col(0)}${col(1)}</div></div>`;
-  }
-  // C: compacta: estadísticas en cuadritos y una sola lista ordenada por calificación
-  const todos = D.jugs.flatMap((l, s) => l.map(x => ({ ...x, s }))).sort((a, b) => (b.r || 0) - (a.r || 0));
-  return `<div class="card" style="margin-top:12px"><h3>📊 Resumen</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center">${filas.map(([n, k]) => `<div style="background:#0a2219;border-radius:10px;padding:6px 2px"><div class="mut" style="font-size:11px">${n.replace('Promedio de calificación', 'Promedio')}</div><b>${val(k, 0)}</b> <span class="mut">-</span> <b>${val(k, 1)}</b></div>`).join('')}</div>
-   <h4 style="margin:14px 0 6px">👥 Jugadores (de mejor a peor)</h4><table>${todos.map((x, j) => `<tr${x.fig ? ' class="me"' : ''}><td class="mut">${j + 1}</td><td>${escudo(c[x.s], 16)} ${esc(apellido(x.n))}${x.h ? ' 👤' : ''} <span class="mut" style="font-size:12px">${x.pos}</span> ${iconos(x)}</td><td class="n"><b style="color:${notaCol(x.r)}">${nota(x.r)}</b></td></tr>`).join('')}</table></div>`;
+  // Estilo transmisión: barras que comparan a los dos equipos y los dos planteles en columnas, con la nota en color.
+  const barra = (n, k) => { const a = +String(val(k, 0)).replace(',', '.') || 0, b = +String(val(k, 1)).replace(',', '.') || 0, t = a + b || 1;
+    return `<div style="margin:8px 0"><div class="row" style="justify-content:space-between;font-size:14px"><b>${val(k, 0)}</b><span class="mut">${n}</span><b>${val(k, 1)}</b></div><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:#0a2219"><i style="width:${a / t * 100}%;background:${c[0].c1}"></i><i style="flex:1"></i><i style="width:${b / t * 100}%;background:${c[1].c1}"></i></div></div>` };
+  const col = s => `<div><div class="row" style="gap:6px;margin-bottom:6px">${escudo(c[s], 22)}<b>${esc(c[s].sh)}</b></div>${D.jugs[s].map(x => `<div class="row" style="justify-content:space-between;gap:4px;padding:5px 0;border-bottom:1px solid var(--ln);flex-wrap:nowrap"><span style="font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(apellido(x.n))}${x.h ? '👤' : ''} ${iconos(x)}</span><b style="flex:none;background:${notaCol(x.r)};color:#0b2a1f;border-radius:6px;padding:1px 6px;font-size:13px">${nota(x.r)}</b></div>`).join('')}</div>`;
+  return `<div class="card" style="margin-top:12px"><h3>📊 Estadísticas del partido</h3>${FILAS_EST.map(([n, k]) => barra(n, k)).join('')}</div>
+   <div class="card" style="margin-top:12px"><h3>👥 Cómo jugaron</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${col(0)}${col(1)}</div>
+   <p class="mut" style="font-size:12px;margin-top:8px">⭐ figura · ⚽ gol · 🅰️ asistencia · 🟨 amarilla · 🟥 roja${amis ? '' : ' · 🚑 lesión'}</p></div>`;
 }
 setInterval(() => { if (S.view === 'amistoso' && S.amis && Date.now() - S.amis.t0 < 98 * AM_MIN && !document.hidden) render() }, AM_MIN);
 
@@ -674,6 +664,7 @@ function vistaVivoLiga(Lg) {
   </div>
   <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
    ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>
+  ${!live && !Lg.medio && m.rat ? resumenPartido(Lg, m) : ''}
   ${equiposPartido(Lg, m, pid, F)}`;
 }
 // Los dos equipos del partido: quiénes están en la cancha (con su puesto) y quiénes en el banco.
