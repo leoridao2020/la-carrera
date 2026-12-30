@@ -132,7 +132,7 @@ export default {
       }
       if (!uid) return err('Tenés que entrar con tu cuenta.', 401);
       // ---- tu cuenta y tus roles ----
-      if (p === '/api/yo') { const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first(); if (!u) return err('Cuenta inexistente.', 401); const c = await config(env); return J({ uid, email: u.email, admin: esAdmin(env, u.email), roles: await roles(env, uid), inicio: c.inicio, ahora: Date.now(), beta: env.BETA === '1' || !env.MP_TOKEN, prueba: env.PRUEBA === '1' }) }
+      if (p === '/api/yo') { const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first(); if (!u) return err('Cuenta inexistente.', 401); const c = await config(env); return J({ uid, email: u.email, admin: esAdmin(env, u.email), precios: { club: precio(env, 'club', 3), segunda: precio(env, 'club', 1), edicion: precio(env, 'edicion') }, roles: await roles(env, uid), inicio: c.inicio, ahora: Date.now(), beta: env.BETA === '1' || !env.MP_TOKEN, prueba: env.PRUEBA === '1' }) }
       // ---- Tribuna (chat global): no usa la base D1, salvo para saber si sos el creador al moderar ----
       if (p.startsWith('/api/tribuna/') && met === 'POST') {
         const b = await leerJSON(req), olvidar = () => caches.default.delete(CLAVE_TRIB);
@@ -170,6 +170,19 @@ export default {
           const ligas = {}; for (const f of filas) if (f.pais && !ligas[f.pais]) ligas[f.pais] = await ligaObj(env, ctx, f.pais, true);
           return J({ ok: 1, lista: filas.map(f => { const d = JSON.parse(f.datos || '{}'), L = ligas[f.pais], c = L && d.cid != null ? L.clubs[d.cid] : null, D = L && L.dts[f.uid];
             return { id: f.id, mp: f.mp_id, tipo: f.tipo, estado: f.estado, monto: f.monto, moneda: f.moneda, ts: f.ts, email: f.email, pais: f.pais, club: c ? c.n : null, dt: D ? D.nombre : null, dueno: !!(c && D && D.club === c.id && f.rol === 'dt') } }) });
+        }
+        // Pago manual (PayPal o transferencia): el creador acredita la compra del club o una edición con el código de la cuenta.
+        if (p === '/api/admin/manual' && met === 'POST') {
+          const b = await leerJSON(req), quien = String(b.codigo || '').trim(), tipo = b.tipo === 'edicion' ? 'edicion' : 'club', nota = String(b.nota || '').slice(0, 80);
+          const rs = await roles(env, quien), pais = rs.dt; if (!pais) return err('Ese código no es de una cuenta con DT.');
+          const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ins = (datos, monto, estado) => env.DB.prepare('INSERT INTO pagos (id, uid, rol, tipo, datos, monto, moneda, estado, mp_id, ts, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, quien, 'dt', tipo, JSON.stringify(datos), monto, 'MANUAL', estado, 'manual: ' + nota, Date.now(), Date.now()).run();
+          if (tipo === 'edicion') { const r = await liga(env, pais).darEdicion({ ...(await base(env, pais)), uid: quien }); if (r.ok) { await ins({ t: 'credito' }, precio(env, 'edicion'), 'entregado'); olvidarLiga(ctx, pais) } return J(r) }
+          const L = await ligaObj(env, ctx, pais, true), nm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+          const c = L.clubs.find(x => nm(x.n) === nm(b.club)); if (!c) return err(`No encontré un club llamado "${b.club}" en ${M.PX[pais].n}.`);
+          if (c.dt) return err(`${c.n} ya tiene DT: pedile que elija otro club.`); if (!M.DIV_COMPRA.includes(c.dv)) return err(`${c.n} es de Primera: no se vende.`);
+          await ins({ t: 'comprarClub', cid: c.id }, precio(env, 'club', c.dv), 'pendiente');
+          const e = await entregar(env, await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(id).first(), null); olvidarLiga(ctx, pais);
+          return e === 'entregado' ? J({ ok: 1, msg: `Listo: ${c.n} (${M.PX[pais].n}) ya es de esa cuenta.` }) : err('No se pudo entregar el club (puede que esa cuenta ya tenga uno).');
         }
         if (p === '/api/admin/quitarClub' && met === 'POST') {
           const b = await leerJSON(req), pago = await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(String(b.id || '')).first();

@@ -80,7 +80,7 @@ async function bajarLiga(co, forzar) {
 const paisesMios = () => [...new Set(['jug', 'dt', 'ay'].filter(k => G[k]).map(k => G[k].pais))];
 async function entrarOnline() {
   const yo = await api('/api/yo'); if (yo.err) { NET = { login: true, etag: {} }; G = { v: 2, online: 1, ligas: {}, inicio: 0, adel: 0 }; render(); return }
-  NET = { uid: yo.uid, email: yo.email, admin: !!yo.admin, roles: yo.roles, inicio: yo.inicio, beta: yo.beta, prueba: yo.prueba, etag: {} };
+  NET = { uid: yo.uid, email: yo.email, admin: !!yo.admin, precios: yo.precios || {}, roles: yo.roles, inicio: yo.inicio, beta: yo.beta, prueba: yo.prueba, etag: {} };
   G = { v: 2, online: 1, seed: '', inicio: yo.inicio, adel: 0, rol: (G && G.rol) || null, ligas: {} };
   ['jug', 'dt', 'ay'].forEach(k => { if (yo.roles[k]) G[k] = { uid: yo.uid, pais: yo.roles[k] } });
   try { const r = localStorage.getItem('lp_rol'); if (r && G[r]) G.rol = r } catch { }
@@ -725,6 +725,19 @@ function vistaCarrera(Lg) {
 }
 
 // ===================== DT =====================
+// Pago a mano (para quien no tiene Mercado Pago): transferencia o PayPal, y el comprobante por correo.
+const CORREO_PAGOS = 'republicanaranjaok@gmail.com';
+function cardPagoManual(Lg, tipo, club, dv) {
+  if (!ONLINE() || NET.beta) return '';
+  const P = NET.precios || {}, pesos = tipo === 'edicion' ? P.edicion : dv === 1 ? P.segunda : P.club, usd = tipo === 'edicion' ? M.PRECIO_EDIT_USD : M.PRECIO_USD[dv];
+  return `<details class="card" style="margin-top:12px"><summary style="cursor:pointer"><b>¿No tenés Mercado Pago? Pagá por transferencia o PayPal</b></summary>
+   <ol style="padding-left:20px;margin:10px 0">
+    <li>Pagá de una de estas formas:<ul><li><b>Transferencia (Argentina):</b> ${pesos ? fm(pesos).replace('$ ', '') + ' pesos' : 'el precio en pesos'} al alias <b>LacomisionLR.PREX</b></li><li><b>PayPal (cualquier país):</b> US$ ${usd} a <b>leonardoacosta222</b></li></ul></li>
+    <li>Mandá el comprobante a <b>${CORREO_PAGOS}</b> con estos datos:<ul><li>Número de operación (lo ves en el comprobante)</li><li>Club: ${club ? '<b>' + esc(club) + '</b>' : '(nombre del club que querés)'}</li><li>País: <b>${M.PX[Lg.co].n}</b></li><li>DT: <b>${esc((Lg.dts[NET.uid] || {}).nombre || '(tu nombre en el juego)')}</b></li><li>${tipo === 'edicion' ? 'Edición del club' : 'Compra del club'}</li><li>Tu código: <b>${esc(NET.uid)}</b> <button type="button" class="sm" data-act="copiarCodigo">Copiar</button></li></ul></li>
+   </ol>
+   <p class="mut" style="font-size:14px">Se acredita a mano, en cuanto se revise el comprobante (puede tardar unas horas).</p>
+   <p style="font-size:14px;margin-top:8px"><b>¿Pagaste y no te llegó?</b> <span class="mut">Por Mercado Pago se acredita solo en unos minutos: no vuelvas a pagar. Si pasó más de una hora, escribí a ${CORREO_PAGOS} con los mismos datos de arriba.</span></p></details>`;
+}
 function vistaComprar(Lg, D, actual) {
   const dv = M.DIV_COMPRA.includes(S.clubDv) ? S.clubDv : M.DIV_COMPRA[M.DIV_COMPRA.length - 1], precio = M.PRECIO_USD[dv];
   const lista = Lg.clubs.filter(c => c.dv === dv && !c.dt).map(c => ({ c, avg: c.pl.reduce((s, i) => s + Lg.pl[i].ov, 0) / c.pl.length })).sort((a, b) => b.avg - a.avg);
@@ -733,7 +746,7 @@ function vistaComprar(Lg, D, actual) {
    <p class="chip a" style="margin:4px 0 10px">${!ONLINE() ? 'Modo local: el pago es de mentira. Online se va a pagar con Mercado Pago.' : NET.beta ? 'Durante la prueba del juego no se cobra nada.' : 'Se paga con Mercado Pago, en pesos.'}</p>
    <div class="opts" style="margin:10px 0">${M.DIV_COMPRA.map(i => `<button class="${dv === i ? 'sel' : ''}" data-cdv="${i}">${M.DIVS[i]} · US$ ${M.PRECIO_USD[i]}</button>`).join('')}</div>
    <div class="scroll"><table><tr><th>Club</th><th class="n">Nivel medio</th><th class="n">Sueldos por fecha</th><th class="n">Personas</th><th></th></tr>
-   ${lista.map(({ c, avg }) => `<tr><td>${clubTxt(Lg, c.id)}</td><td class="n">${dec(avg)}</td><td class="n">${fm(M.planilla(Lg, c))}</td><td class="n">${M.humanosEn(Lg, c.id)}</td><td><button class="sm pri" data-act="comprarClub" data-cid="${c.id}">Comprar · US$ ${precio}</button></td></tr>`).join('') || '<tr><td class="mut">No hay clubes sin dueño en esta división.</td></tr>'}</table></div></div>`;
+   ${lista.map(({ c, avg }) => `<tr><td>${clubTxt(Lg, c.id)}</td><td class="n">${dec(avg)}</td><td class="n">${fm(M.planilla(Lg, c))}</td><td class="n">${M.humanosEn(Lg, c.id)}</td><td><button class="sm pri" data-act="comprarClub" data-cid="${c.id}">Comprar · US$ ${precio}</button></td></tr>`).join('') || '<tr><td class="mut">No hay clubes sin dueño en esta división.</td></tr>'}</table></div></div>${cardPagoManual(Lg, 'club', null, dv)}`;
 }
 function vistaAyudantes(Lg, c) {
   const ays = (c.ay || []).map(u => Lg.dts[u]).filter(Boolean), link = c.inv && c.inv.hasta >= Lg.total ? location.href.split('#')[0] + '#ayudante-' + Lg.co + '-' + c.inv.code : null;
@@ -758,7 +771,7 @@ function vistaDTClub(Lg) {
   const tb = M.tabla(Lg, c.dv, enVivo(Lg) ? Lg.ult.k : 0), pos = tb.findIndex(x => x.id === c.id) + 1, al = M.alineacion(Lg, c.id);
   const e = c.esc || { f: 0, d: 0, s: 0 }, ed = S.edit || (S.edit = { n: c.n, sh: c.sh, c1: c.c1, c2: c.c2, cam: c.cam || 0, esc: { ...e } });
   const prev = { ...c, n: ed.n, sh: ed.sh, c1: ed.c1, c2: ed.c2, cam: ed.cam, esc: ed.esc };
-  const prem = { cam: M.CAM_PREM, f: M.FORMA_PREM, s: M.SIM_PREM, d: 99 }, premSel = ed.cam >= M.CAM_PREM || ed.esc.f >= M.FORMA_PREM || ed.esc.s >= M.SIM_PREM, gratis = c.edLibre && !premSel;
+  const prem = { cam: M.CAM_PREM, f: M.FORMA_PREM, s: M.SIM_PREM, d: 99 }, premSel = ed.cam >= M.CAM_PREM || ed.esc.f >= M.FORMA_PREM || ed.esc.s >= M.SIM_PREM, gratis = (c.edLibre && !premSel) || c.edPago > 0;
   const btns = (k, arr, cur) => `<div class="opts">${arr.map((n, i) => `<button class="sm ${cur === i ? 'sel' : ''}" data-ed="${k}" data-v="${i}">${n}${i >= prem[k] ? ' ⭐' : ''}</button>`).join('')}</div>`;
   return `<div class="card" style="margin-bottom:16px"><div class="row">${escudo(c, 64)}<div><h2>${esc(c.n)}</h2><div class="mut">${M.DIVS[c.dv]} División · ${pos}.º en la tabla · DT: ${esc(D.nombre)} · ${plural(al.xi.filter(i => Lg.pl[i].h).length, 'persona titular', 'personas titulares')}</div></div></div></div>
   <div class="grid g3">
@@ -780,7 +793,8 @@ function vistaDTClub(Lg) {
     <div><div class="lab">Forma del escudo</div>${btns('f', M.ESC_FORMAS, ed.esc.f)}</div>
     <div><div class="lab">Diseño del escudo</div>${btns('d', M.ESC_DIS, ed.esc.d)}</div>
     <div><div class="lab">Símbolo (si no elegís, va la sigla)</div>${btns('s', M.ESC_SIM, ed.esc.s)}</div>
-    <div class="row"><button class="pri" data-act="${gratis ? 'guardarClub' : 'guardarClubPago'}">${gratis ? 'Guardar (gratis)' : `Guardar · US$ ${M.PRECIO_EDIT_USD}`}</button><button data-act="descartarClub">Descartar</button></div>
+    <div class="row"><button class="pri" data-act="${gratis ? 'guardarClub' : 'guardarClubPago'}">${c.edLibre && !premSel ? 'Guardar (gratis)' : c.edPago > 0 ? 'Guardar (edición ya pagada)' : gratis ? 'Guardar (gratis)' : `Guardar · US$ ${M.PRECIO_EDIT_USD}`}</button><button data-act="descartarClub">Descartar</button></div>
+    ${!gratis ? cardPagoManual(Lg, 'edicion', c.n, c.dv) : ''}
     ${c.edLibre && premSel ? `<p class="mut" style="font-size:14px;margin:0">Elegiste un diseño premium ⭐: va con la edición de US$ ${M.PRECIO_EDIT_USD}. Si querés usar la edición gratis, elegí diseños sin estrella.</p>` : ''}
    </div><div class="row" style="justify-content:center;align-content:center;gap:24px">${escudo(prev, 130)}${camisetaGrande(prev, 150)}<div style="width:100%;text-align:center"><b style="font-size:20px">${esc(ed.n)}</b></div></div></div></div>
   ${vistaAyudantes(Lg, c)}
@@ -868,6 +882,8 @@ function cardPagos() {
   const EST = { entregado: '✅ Entregado', devuelto: '↩️ Devuelto', fallido: '⚠️ No se entregó', pendiente: '⏳ Sin pagar todavía' };
   const q = (S.pagQ || '').trim().toLowerCase(), lista = (S.pagos || []).filter(x => !q || [x.id, x.mp, x.email, x.club, x.dt].some(v => String(v || '').toLowerCase().includes(q)));
   return `<div class="card"><h3>💳 Pagos</h3><p class="mut">Esto lo ves solo vos. Buscá por la "Referencia adicional" o el número de operación de Mercado Pago.</p>
+   <details style="margin:8px 0"><summary style="cursor:pointer"><b>✍️ Acreditar un pago manual (transferencia o PayPal)</b></summary>
+    <div class="grid" style="gap:8px;margin-top:8px"><input id="mcod" placeholder="Código de la cuenta (lo manda en el correo)"><select id="mtipo"><option value="club">Compra del club</option><option value="edicion">Edición del club</option></select><input id="mclub" placeholder="Nombre del club (solo para compra)"><input id="mnota" placeholder="Número de operación (para acordarte)"><button class="pri" data-act="manual">Acreditar</button></div></details>
    ${S.pagos ? `<div class="row" style="margin:8px 0;flex-wrap:nowrap"><input id="pagq" placeholder="Referencia, operación, correo o club" value="${esc(S.pagQ || '')}" style="flex:1"><button data-act="verPagos">Actualizar</button></div>
     ${lista.map(x => `<div class="it"><div><span class="mut" style="font-size:13px">${fecha(x.ts)} · ref. ${esc(x.id)}${x.mp ? ' · op. ' + esc(x.mp) : ''}</span><br><b>${x.tipo === 'club' ? 'Club ' + esc(x.club || '?') : 'Edición del club ' + esc(x.club || '')}</b> · ${fm(x.monto)} · ${EST[x.estado] || esc(x.estado)}<br><span class="mut" style="font-size:13px">${x.dt ? 'DT ' + esc(x.dt) + ' · ' : ''}${esc(x.email || '')}${x.pais ? ' · ' + M.PX[x.pais].f : ''}${x.tipo === 'club' ? (x.dueno ? ' · <b>sigue siendo dueño</b>' : ' · ya no es dueño') : ''}</span></div><div>${x.tipo === 'club' && x.dueno ? `<button class="sm no" data-act="quitarClub" data-id="${esc(x.id)}">Quitar club</button>` : ''}</div></div>`).join('') || '<p class="mut">No hay pagos con esa búsqueda.</p>'}`
     : '<button class="pri" data-act="verPagos">Ver pagos</button>'}</div>`;
@@ -878,7 +894,7 @@ addEventListener('hashchange', () => { if (location.hash === '#sugerencias' && O
 
 function vistaAjustes(Lg) {
   const bots = Object.values(Lg.hum).filter(x => x.bot).length;
-  if (ONLINE()) return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}${cardAvisos()}</div><div class="grid g2"><div class="card"><h3>Tu cuenta</h3><p class="mut">${esc(NET.email)}</p>${!G.dt ? '<p class="mut">También podés ser DT (en otro país).</p><button data-act="sumarPapel" data-papel="dt">Crear también un DT</button>' : ''}${!G.jug ? '<p class="mut">También podés ser jugador (en otro país).</p><button data-act="sumarPapel" data-papel="jug">Crear también un jugador</button>' : ''}<div class="row" style="margin-top:12px"><button data-act="verGuia">Ver la guía otra vez</button><button class="no" data-act="salir">Salir de la cuenta</button></div></div>${NET.prueba ? '<div class="card"><h3>Modo prueba del servidor</h3><p class="mut">Adelanta el reloj de tus países un día.</p><button data-act="adelantarOnline">Adelantar un día</button></div>' : ''}</div>` + cardSugerencias();
+  if (ONLINE()) return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}${cardAvisos()}</div><div class="grid g2"><div class="card"><h3>Tu cuenta</h3><p class="mut">${esc(NET.email)}<br>Tu código: <b>${esc(NET.uid)}</b> <button type="button" class="sm" data-act="copiarCodigo">Copiar</button></p>${!G.dt ? '<p class="mut">También podés ser DT (en otro país).</p><button data-act="sumarPapel" data-papel="dt">Crear también un DT</button>' : ''}${!G.jug ? '<p class="mut">También podés ser jugador (en otro país).</p><button data-act="sumarPapel" data-papel="jug">Crear también un jugador</button>' : ''}<div class="row" style="margin-top:12px"><button data-act="verGuia">Ver la guía otra vez</button><button class="no" data-act="salir">Salir de la cuenta</button></div></div>${NET.prueba ? '<div class="card"><h3>Modo prueba del servidor</h3><p class="mut">Adelanta el reloj de tus países un día.</p><button data-act="adelantarOnline">Adelantar un día</button></div>' : ''}</div>` + cardSugerencias();
   return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}</div><div class="grid g2"><div class="card"><h3>Modo prueba</h3>
    <p class="mut">En el juego de verdad hay una fecha por día a las 22:00 (Argentina). Para probar, podés adelantar fechas. En la fecha adelantada cada tiempo dura 18 segundos y el entretiempo 5 minutos (para hacer cambios con calma; si terminás antes, hay un botón para arrancar el segundo tiempo). Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo.</p>
    <div class="row"><button class="pri" data-act="adelantar" data-n="1">Jugar la próxima fecha ahora</button><button data-act="adelantar" data-n="5">Jugar 5 fechas</button><button data-act="adelantar" data-n="19">Jugar media temporada</button></div>
@@ -999,6 +1015,9 @@ document.addEventListener('click', ev => {
   if (a === 'trBorrar' || a === 'trBan') { preguntar(a === 'trBan' ? '¿Bloquear a esta persona? Se borran todos sus mensajes y no puede volver a escribir en la Tribuna.' : '¿Borrar este mensaje?', () => api('/api/tribuna/borrar', { id: +b.dataset.id, banear: a === 'trBan' }).then(r => { if (r.err) toast(r.err, 1); S.trib = null; traerTribuna(); setTimeout(() => { S.trib = null; traerTribuna() }, 3500) })); return }
   if (a === 'verPagos') { api('/api/admin/pagos').then(r => { if (r.err) toast(r.err, 1); else S.pagos = r.lista; render() }); return }
   if (a === 'quitarClub') { const x = (S.pagos || []).find(y => y.id === b.dataset.id); preguntar(`¿Sacarle el club ${x ? x.club : ''} a ${x && x.dt ? x.dt : 'esta persona'}? El club vuelve a la IA. Hacelo si devolviste el pago o si no lo pagó.`, () => api('/api/admin/quitarClub', { id: b.dataset.id }).then(r => { toast(r.err || r.msg, !!r.err); api('/api/admin/pagos').then(r2 => { if (!r2.err) S.pagos = r2.lista; render() }) })); return }
+  if (a === 'copiarCodigo') { (navigator.clipboard ? navigator.clipboard.writeText(NET.uid) : Promise.reject()).then(() => toast('Código copiado.'), () => toast('Tu código: ' + NET.uid)); return }
+  if (a === 'manual') { const v = id => (document.getElementById(id) || {}).value || ''; const q = { codigo: v('mcod').trim(), tipo: v('mtipo'), club: v('mclub').trim(), nota: v('mnota').trim() }; if (!q.codigo) return toast('Poné el código de la cuenta.', 1); if (q.tipo === 'club' && !q.club) return toast('Poné el nombre del club.', 1);
+    preguntar(`¿Acreditar ${q.tipo === 'club' ? 'el club ' + q.club : 'una edición del club'} a la cuenta ${q.codigo}? Hacelo solo si ya revisaste el comprobante.`, () => api('/api/admin/manual', q).then(r => { toast(r.err || r.msg, !!r.err); if (r.ok) api('/api/admin/pagos').then(r2 => { if (!r2.err) S.pagos = r2.lista; render() }) })); return }
   if (a === 'sugerir') { const t = (S.sgtxt || '').trim(); if (t.length < 3) return toast('Escribí tu sugerencia.', 1); b.disabled = true; api('/api/sugerencia', { txt: t }).then(r => { if (r.err) toast(r.err, 1); else { S.sgtxt = ''; toast(r.msg); if (S.sug) S.sug = null } render() }); return }
   if (a === 'verSug') { api('/api/sugerencias').then(r => { if (r.err) toast(r.err, 1); else S.sug = r.lista; render() }); return }
   if (a === 'borrarSug') { preguntar('¿Borrar esta sugerencia?', () => api('/api/sugerencias/borrar', { id: +b.dataset.id }).then(() => { S.sug = (S.sug || []).filter(x => x.id !== +b.dataset.id); render() })); return }

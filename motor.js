@@ -378,6 +378,12 @@ function soltarClub(L, D, c, txt) {
   c.dt = null; c.ay = []; c.inv = null; c.xi = null; c.venta = null; D.club = null; D.hist.push({ n: L.total, temp: L.temp, t: txt }); noticia(L, `${D.nombre}: ${txt}`, D.uid);
 }
 
+// Pago manual de una edición (PayPal o transferencia): el club queda con una edición paga para usar cuando quiera.
+function darEdicion(L, uid) {
+  const D = L.dts && L.dts[uid]; if (!D || D.rol === 'ay' || D.club == null) return { err: 'Esa persona no tiene club en este país.' };
+  const c = L.clubs[D.club]; c.edPago = (c.edPago || 0) + 1; noticia(L, `✅ Se acreditó tu pago: tenés una edición del club (con diseños premium) para usar cuando quieras.`, uid);
+  return { ok: 1, msg: `Listo: ${D.nombre} tiene una edición paga para ${c.n}.` };
+}
 // El creador del juego le saca el club a un DT (por ejemplo, si se devolvió el pago). Solo si sigue siendo dueño de ese club.
 function quitarClub(L, uid, cid, motivo) {
   const D = L.dts && L.dts[uid]; if (!D || D.rol === 'ay') return { err: 'Esa persona no es DT en este país.' };
@@ -537,13 +543,15 @@ function accionDT(L, uid, a) {
     const cam = a.cam != null ? cl(Math.floor(+a.cam || 0), 0, CAMISETAS.length - 1) : (c.cam || 0);
     const esc = a.esc ? { f: cl(Math.floor(+a.esc.f || 0), 0, ESC_FORMAS.length - 1), d: cl(Math.floor(+a.esc.d || 0), 0, ESC_DIS.length - 1), s: cl(Math.floor(+a.esc.s || 0), 0, ESC_SIM.length - 1) } : (c.esc || { f: 0, d: 0, s: 0 });
     const premium = cam >= CAM_PREM || esc.f >= FORMA_PREM || esc.s >= SIM_PREM;
+    let credito = 0;
     if (a.pago) { if (D.pagos.includes(String(a.pago))) return { err: 'Ese pago ya se usó.' } }
+    else if (c.edPago > 0 && (premium || !c.edLibre)) credito = 1; // edición pagada a mano (PayPal o transferencia): primero se usa la gratis
     else if (!c.edLibre) return { err: `Ya usaste la edición gratis. Cada cambio nuevo cuesta US$ ${PRECIO_EDIT_USD} (y trae los escudos y camisetas premium).` };
     else if (premium) return { err: `Los escudos y camisetas premium vienen con la edición de US$ ${PRECIO_EDIT_USD}.` };
     if (nn !== c.n) { noticia(L, `${c.n} ahora se llama ${nn}.`); c.n = nn }
     c.sh = sh; c.c1 = col(a.c1) || c.c1; c.c2 = col(a.c2) || c.c2; c.cam = cam; c.esc = esc;
-    if (a.pago) D.pagos.push(String(a.pago)); else c.edLibre = 0;
-    return { ok: 1, msg: a.pago ? 'Guardaste los cambios del club (edición paga).' : 'Guardaste los cambios del club. La próxima edición cuesta US$ ' + PRECIO_EDIT_USD + '.' };
+    if (a.pago) D.pagos.push(String(a.pago)); else if (credito) c.edPago--; else c.edLibre = 0;
+    return { ok: 1, msg: a.pago || credito ? 'Guardaste los cambios del club (edición paga).' : 'Guardaste los cambios del club. La próxima edición cuesta US$ ' + PRECIO_EDIT_USD + '.' };
   }
   return { err: 'Acción desconocida.' };
 }
@@ -984,7 +992,7 @@ function censurar(txt) {
 const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
 
 const API = {
-  quitarClub, censurar, tieneLink,
+  darEdicion, quitarClub, censurar, tieneLink,
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
