@@ -7,6 +7,12 @@
 <meta name="claude:search" content="La Plantilla: juego de fútbol en el navegador con estética de estadio de noche. Elegís ser jugador (entrenás todos los días, cobrás un sueldo, comprás botines y subís de división) o DT (comprás un club, le ponés nombre, escudo y camiseta, armás el equipo y fichás). Ligas inventadas de once países de Latinoamérica con cuatro divisiones y un partido en vivo por día.">
 <meta name="description" content="Juego de fútbol latinoamericano en el navegador: sé jugador (entrenás, cobrás y subís de división) o DT (comprás un club, fichás y armás el equipo). Una fecha por día a las 22:00 de Argentina.">
 <meta name="theme-color" content="#0b2a1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="iconos/favicon.png">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="La Plantilla">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -98,6 +104,9 @@ button.pick:hover{border-color:var(--acc)}
 .pc.vacio{background:transparent;border:2px dashed rgba(255,255,255,.55);cursor:pointer;display:grid;place-items:center;min-height:42px}
 .pc.no{opacity:.45}
 .banco{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border:1px dashed var(--ln);border-radius:12px;min-height:56px;background:#0a2219}
+#guia{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:16px}
+.guia-in{background:var(--pn);border:1px solid var(--acc);border-radius:18px;padding:22px;max-width:440px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.guia-in .ico{font-size:46px;line-height:1}.puntos{display:flex;gap:6px;justify-content:center;margin:12px 0}.puntos i{width:8px;height:8px;border-radius:50%;background:var(--ln)}.puntos i.on{background:var(--acc)}
 @media(max-width:600px){.pitch{padding:10px 4px}.pitch .ln{flex-wrap:nowrap;gap:4px}.pc{min-width:0;flex:0 1 74px;padding:4px 3px;font-size:11.5px}.pc b{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.atr{grid-template-columns:110px 1fr 52px}.score .g{font-size:42px}th,td{padding:6px 5px}}
 </style>
 </head>
@@ -105,5 +114,9 @@ button.pick:hover{border-color:var(--acc)}
 <div id="app"><div class="wrap" style="padding-block:40px"><h1>La Plantilla</h1><p class="mut">Cargando…</p></div></div>
 <script src="motor.js"></script>
 <script src="juego.js"></script>
+<script>
+// Para poder instalarlo en el celular (no funciona dentro de vistas previas que lo bloquean).
+if ('serviceWorker' in navigator && location.protocol !== 'file:') { try { navigator.serviceWorker.register('sw.js').catch(function () { }) } catch (e) { } }
+</script>
 </body>
 </html>

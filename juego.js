@@ -17,6 +17,40 @@ const $ = s => document.querySelector(s);
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 function toast(t, err) { S.toast = { t, err, until: Date.now() + 4200 }; drawToast() }
 function drawToast() { let el = $('#toast'); if (!S.toast || Date.now() > S.toast.until) { if (el) el.remove(); return } if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el) } el.className = 'toast' + (S.toast.err ? ' err' : ''); el.textContent = S.toast.t }
+// ===================== guía de bienvenida =====================
+const GUIAS = {
+  jug: [['⚽', 'Bienvenido a La Plantilla', 'Sos un jugador de fútbol. Tu meta: ganarte el puesto, subir de división y llegar a Primera.'],
+    ['🏋️', 'Entrená todos los días', 'Cada día elegís qué entrenar. Si ese día no entrenás, esa noche no jugás. Si entrenás 7 días seguidos, cobrás un premio.'],
+    ['🕙', 'Partido a las 22 h', 'Todos los días hay fecha a las 22:00 (hora de Argentina) y la mirás en vivo. Algunos días también hay copa, a las 19:00.'],
+    ['💰', 'Sueldo, tienda y ofertas', 'Cobrás en cada fecha. En la tienda comprás botines, entrenador o representante. Si rendís, te llegan ofertas de clubes mejores.']],
+  dt: [['📋', 'Bienvenido, DT', 'Manejás un club: el equipo, la plata y los fichajes. La meta: llegar a Primera.'],
+    ['🎨', 'Tu club', 'En "Mi club" ves la caja, hacés obras y le cambiás nombre, escudo y camiseta. Podés invitar ayudantes con un link.'],
+    ['🧩', 'Armá el equipo', 'En "Equipo" elegís formación y titulares: tocá dos jugadores para cambiarlos. Si alguien juega fuera de su puesto, rinde 5 puntos menos.'],
+    ['🔁', 'Entretiempo y mercado', 'En el entretiempo tenés 5 minutos para hacer hasta 5 cambios. En el mercado fichás personas y jugadores de la IA, y vendés.']]
+};
+GUIAS.ay = GUIAS.dt;
+const guiaVista = r => { try { return localStorage.getItem('lp_guia_' + r) === '1' } catch { return true } };
+function drawGuia() {
+  let el = $('#guia'); if (!S.guia) { if (el) el.remove(); return }
+  const g = GUIAS[S.guia.r], k = S.guia.k, [ico, tit, txt] = g[k];
+  if (!el) { el = document.createElement('div'); el.id = 'guia'; document.body.appendChild(el) }
+  el.innerHTML = `<div class="guia-in" role="dialog" aria-modal="true"><div class="ico">${ico}</div><h2 style="margin:10px 0 8px">${tit}</h2><p>${txt}</p>
+   <div class="puntos">${g.map((_, i) => `<i class="${i === k ? 'on' : ''}"></i>`).join('')}</div>
+   <div class="row" style="justify-content:space-between"><button data-guia="saltar">Saltar</button><button class="pri" data-guia="sig">${k < g.length - 1 ? 'Siguiente' : '¡A jugar!'}</button></div></div>`;
+}
+function abrirGuia(r) { S.guia = { r, k: 0 }; drawGuia() }
+function cerrarGuia() { try { localStorage.setItem('lp_guia_' + S.guia.r, '1') } catch { } S.guia = null; drawGuia() }
+// ===================== instalar en el celular =====================
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.instalar = e; if (S.view === 'ajustes') render() });
+addEventListener('appinstalled', () => { S.instalar = null; toast('¡Listo! La Plantilla quedó instalada en tu celular.') });
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+function cardInstalar() {
+  return `<div class="card"><h3>📲 Instalar en el celular</h3>${instalada() ? '<p class="okc">Ya la tenés instalada. ¡Bien!</p>'
+    : S.instalar ? '<p class="mut">Queda como una app más, con su ícono, y se abre sin el navegador.</p><button class="pri" data-act="instalar">Instalar La Plantilla</button>'
+      : esIOS() ? '<p class="mut">En iPhone: abrila en <b>Safari</b>, tocá el botón <b>Compartir</b> (el cuadrado con la flecha) y elegí <b>"Agregar a inicio"</b>.</p>'
+        : '<p class="mut">En Android: abrila en <b>Chrome</b>, tocá los tres puntos (⋮) y elegí <b>"Instalar aplicación"</b> o <b>"Agregar a la pantalla principal"</b>.</p>'}</div>`;
+}
 function preguntar(txt, si) { S.modal = { txt, si }; drawModal() }
 function drawModal() {
   let el = $('#modal'); if (!S.modal) { if (el) el.remove(); return }
@@ -189,6 +223,7 @@ function render() {
   if (!tabs.some(t => t[0] === S.view)) S.view = tabs[0][0];
   const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
   const cDT = r !== 'jug' ? miClubDT() : null, plata = r !== 'jug' ? (cDT ? cDT.caja : null) : yo().plata, h = yo();
+  if (!S.guia && !guiaVista(r)) setTimeout(() => { if (!S.guia && !guiaVista(rol())) abrirGuia(rol()) }, 300);
   app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Plantilla</b></span><span class="chip a">Modo local</span>
     ${live ? `<span class="live">${vivoTxt(Lg)}</span>` : `<span class="mut" style="font-size:14px">Próxima fecha en <b data-cd>${dur(horaFecha(Lg.total + 1) - Date.now())}</b></span>`}
     <span style="margin-left:auto" class="row">${ROLES.filter(x => G[x[0]]).length > 1 ? `<span class="opts">${ROLES.filter(x => G[x[0]]).map(([k, n]) => `<button class="sm ${r === k ? 'sel' : ''}" data-rol="${k}">${n}</button>`).join('')}</span>` : ''}<span class="chip">${plata == null ? 'Sin club' : (r !== 'jug' ? 'Caja ' : '') + fm(plata)}</span></span></div></header>
@@ -684,7 +719,7 @@ function vistaDTCarrera(Lg) {
 
 function vistaAjustes(Lg) {
   const bots = Object.values(Lg.hum).filter(x => x.bot).length;
-  return `<div class="grid g2"><div class="card"><h3>Modo prueba</h3>
+  return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}</div><div class="grid g2"><div class="card"><h3>Modo prueba</h3>
    <p class="mut">En el juego de verdad hay una fecha por día a las 22:00 (Argentina). Para probar, podés adelantar fechas. En la fecha adelantada cada tiempo dura 18 segundos y el entretiempo 5 minutos (para hacer cambios con calma; si terminás antes, hay un botón para arrancar el segundo tiempo). Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo.</p>
    <div class="row"><button class="pri" data-act="adelantar" data-n="1">Jugar la próxima fecha ahora</button><button data-act="adelantar" data-n="5">Jugar 5 fechas</button><button data-act="adelantar" data-n="19">Jugar media temporada</button></div>
    <p class="mut" style="margin-top:14px">Jugadores de prueba: simulan otras personas que entran y entrenan casi todos los días (van al club que más personas tiene). En ${M.PX[Lg.co].n} hay ${bots}.</p>
@@ -692,6 +727,7 @@ function vistaAjustes(Lg) {
   <div class="card"><h3>Tu partida</h3>
    ${!G.dt ? '<p class="mut">También podés ser DT (en otro país).</p><button data-act="sumarPapel" data-papel="dt">Crear también un DT</button>' : ''}
    ${!G.jug ? '<p class="mut">También podés ser jugador (en otro país).</p><button data-act="sumarPapel" data-papel="jug">Crear también un jugador</button>' : ''}
+   <div class="row" style="margin-top:14px"><button data-act="verGuia">Ver la guía otra vez</button></div>
    <p class="mut" style="margin-top:14px">Ayudante de campo: solo se entra con el link que crea un DT (en “Mi club”). Para probarlo acá, creá el link como DT y abrilo en este mismo navegador.</p>
    <p class="mut" style="margin-top:14px">Modo local: todo se guarda solamente en este navegador. Cuando el juego esté online, cada uno va a jugar desde su celular en el mismo mundo.</p>
    <button class="no" data-act="borrar">Borrar todo y empezar de nuevo</button></div></div>`;
@@ -766,6 +802,8 @@ document.addEventListener('drop', ev => {
 });
 document.addEventListener('click', ev => {
   if (tocarCancha(ev)) return;
+  const gb = ev.target.closest('[data-guia]');
+  if (gb) { if (gb.dataset.guia === 'saltar' || S.guia.k >= GUIAS[S.guia.r].length - 1) cerrarGuia(); else { S.guia.k++; drawGuia() } return }
   const m = ev.target.closest('[data-modal]');
   if (m) { const f = S.modal && S.modal.si; S.modal = null; drawModal(); if (m.dataset.modal === 'si' && f) f(); return }
   const b = ev.target.closest('button'); if (!b) return;
@@ -786,6 +824,8 @@ document.addEventListener('click', ev => {
   if (b.dataset.ed) { leerEdit(); const k = b.dataset.ed, v = +b.dataset.v; if (k === 'cam') S.edit.cam = v; else S.edit.esc[k] = v; render(); return }
   const a = b.dataset.act; if (!a) return;
   if (a === 'crear') return crear();
+  if (a === 'verGuia') return abrirGuia(rol());
+  if (a === 'instalar') { const e = S.instalar; if (e) { e.prompt(); e.userChoice.finally(() => { S.instalar = null; render() }) } return }
   if (a === 'verOfertas') {
     leerCrear(); const c = S.crear;
     if (String(c.nombre || '').trim().length < 3) return toast('Poné un nombre de al menos 3 letras.', 1);
