@@ -458,9 +458,10 @@ function accionDT(L, uid, a) {
     const m = L.ult.partidos.find(x => x.h === c.id || x.a === c.id); if (!m) return { err: 'Tu equipo no juega en esta fecha.' };
     const s = m.h === c.id ? 0 : 1, cur = m.xi[s], lesion = new Set(m.les.map(x => x[0])), f = FORMS[a.f] ? a.f : (c.form || '4-3-3'), F = FORMS[f];
     const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i));
-    const malo = xi.find(i => { const p = L.pl[i]; return p.les > 0 || lesion.has(i) || (p.h && !enCondiciones(L, L.hum[p.h]) && !cur.includes(i)) });
-    if (malo != null) return { err: `${L.pl[malo].n} no puede entrar (lesionado o no entrenó hoy).` };
-    if (xi.length !== 11) return { err: 'Elegí 11 jugadores para el segundo tiempo.' };
+    const exp = (m.exp && m.exp[s]) || {}, cuantos = 11 - Object.keys(exp).length;
+    const malo = xi.find(i => { const p = L.pl[i]; return p.les > 0 || p.sus > 0 || lesion.has(i) || exp[i] != null || (p.h && !enCondiciones(L, L.hum[p.h]) && !cur.includes(i)) });
+    if (malo != null) return { err: `${L.pl[malo].n} no puede entrar (${exp[malo] != null ? 'lo expulsaron' : 'lesionado o no entrenó hoy'}).` };
+    if (xi.length !== cuantos) return { err: `Elegí ${cuantos} jugadores para el segundo tiempo${cuantos < 11 ? ' (tenés uno menos por la roja)' : ''}.` };
     const T = { ARQ: 1, DEF: F[0], MED: F[1], DEL: F[2] }, pref = limpiarPref(xi, a.ps), ps = asignar(L, xi, T, pref), fuera = xi.filter(i => ps[i] !== L.pl[i].pos).length;
     const cambios = xi.filter(i => !cur.includes(i)).length;
     if (cambios > 5) return { err: 'Podés hacer hasta 5 cambios.' };
@@ -594,7 +595,7 @@ const formaDeXi = (L, ps) => { const T = { ARQ: 0, DEF: 0, MED: 0, DEL: 0 }; Obj
 // La IA pone a los mejores de cada puesto (4-3-3); si el club tiene DT humano, decide él (puede poner a alguien fuera de su puesto).
 function alineacion(L, cid) {
   const c = L.clubs[cid], usados = new Set(), xi = [];
-  const sanos = c.pl.map(i => L.pl[i]).filter(p => !(p.les > 0));
+  const sanos = c.pl.map(i => L.pl[i]).filter(p => !(p.les > 0) && !(p.sus > 0)); // lesionados y suspendidos (roja) no juegan
   const entreno = p => !p.h || enCondiciones(L, L.hum[p.h]);
   const ok = sanos.filter(entreno), reserva = sanos.filter(p => !entreno(p));
   const orden = (a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id;
@@ -635,35 +636,45 @@ function mitad(L, m, half, r) {
   lam[0] = cl(lam[0] * tc[0][0] * tc[1][1], .15, 4.5) / 2; lam[1] = cl(lam[1] * tc[1][0] * tc[0][1], .15, 4.5) / 2;
   const pos = i => (m.ps[0][i] || m.ps[1][i] || L.pl[i].pos);
   const peso = (xi, W) => xi.map(i => { const p = L.pl[i], et = espTipos(L, p); return W[pos(i)] * (Math.max(1, nivelEn(L, p, pos(i))) / 60) ** 2 * (W === PESO_GOL && et.includes('gol') ? 1.5 : 1) * (W === PESO_AS && et.includes('asis') ? 1.6 : 1) });
-  const arq = s => m.xi[s].find(i => pos(i) === 'ARQ') ?? m.xi[s][0], st = m.st;
+  if (!m.exp) m.exp = [{}, {}]; if (!m.ama) m.ama = [{}, {}];
+  const enCancha = (s, mm) => m.xi[s].filter(i => !(m.exp[s][i] != null && m.exp[s][i] < mm));
+  const arq = (s, mm) => { const c = enCancha(s, mm); return c.find(i => pos(i) === 'ARQ') ?? c[0] ?? m.xi[s][0] }, st = m.st;
+  // Tarjetas primero (por minuto): la segunda amarilla es roja y el expulsado no juega más (su equipo queda con uno menos).
+  for (let s = 0; s < 2; s++) {
+    const mins = [...Array(pois(.85, r))].map(() => min()); if (r() < .012) mins.push(-min());
+    mins.sort((a, b) => Math.abs(a) - Math.abs(b)).forEach(x => { const mm = Math.abs(x), c = enCancha(s, mm); if (!c.length) return; let i = pick(c, r);
+      if (x > 0 && m.ama[s][i] && r() < .85) { const sin = c.filter(j => !m.ama[s][j]); if (sin.length) i = pick(sin, r) } // la segunda amarilla al mismo jugador es poco común
+      if (x < 0 || m.ama[s][i]) { m.ev.push([mm, 'roja', s, i, x < 0 ? 1 : 0]); m.exp[s][i] = mm } else { m.ama[s][i] = mm; m.ev.push([mm, 'ama', s, i]) } });
+  }
   for (let s = 0; s < 2; s++) {
     const xi = m.xi[s], g = Math.min(5, pois(lam[s], r));
     for (let k = 0; k < g; k++) {
-      const sc = wpick(xi, peso(xi, PESO_GOL), r); let as = null;
-      if (r() < .7) { const o = xi.filter(i => i !== sc); as = wpick(o, peso(o, PESO_AS), r) }
-      m.ev.push([min(), 'gol', s, sc, as]); m.g[s]++; st.g[sc] = (st.g[sc] || 0) + 1; if (as != null) st.as[as] = (st.as[as] || 0) + 1;
+      const mm = min(), en = enCancha(s, mm), sc = wpick(en, peso(en, PESO_GOL), r); let as = null;
+      if (r() < .7) { const o = en.filter(i => i !== sc); as = wpick(o, peso(o, PESO_AS), r) }
+      m.ev.push([mm, 'gol', s, sc, as]); m.g[s]++; st.g[sc] = (st.g[sc] || 0) + 1; if (as != null) st.as[as] = (st.as[as] || 0) + 1;
     }
     const miss = pois((lam[s] * 2 * 2.2 + 1.5) / 2, r);
     for (let k = 0; k < miss; k++) {
-      const sh = wpick(xi, peso(xi, PESO_GOL), r), x = r(); st.rem[sh] = (st.rem[sh] || 0) + 1;
-      if (x < .45) { const ar = arq(1 - s); m.ev.push([min(), 'ata', s, sh, ar]); st.ata[ar] = (st.ata[ar] || 0) + 1 }
-      else m.ev.push([min(), x < .55 ? 'pal' : 'afu', s, sh]);
+      const mm = min(), en = enCancha(s, mm), sh = wpick(en, peso(en, PESO_GOL), r), x = r(); st.rem[sh] = (st.rem[sh] || 0) + 1;
+      if (x < .45) { const ar = arq(1 - s, mm); m.ev.push([mm, 'ata', s, sh, ar]); st.ata[ar] = (st.ata[ar] || 0) + 1 }
+      else m.ev.push([mm, x < .55 ? 'pal' : 'afu', s, sh]);
     }
-    const am = pois(.85, r); for (let k = 0; k < am; k++) m.ev.push([min(), 'ama', s, pick(xi, r)]);
     // Lesiones (más probables si una persona juega sin energía; el nutricionista y el cuerpo médico las bajan).
     for (const i of xi) {
       const p = L.pl[i], cc = L.clubs[s ? m.a : m.h]; let pr = .006; if (cc.dt && cc.ob && cc.ob.med) pr *= 1 - .2 * cc.ob.med;
       if (p.h) { const hh = L.hum[p.h]; if (hh.en < 30) pr += .03; if (espTipos(L, p).includes('ene')) pr *= .5; if (hh.it.nut) pr *= hh.it.nut === 'n2' ? .4 : .6 }
-      if (r() < pr && !m.les.some(x => x[0] === i)) { m.ev.push([c0 + 5 + Math.floor(r() * 38), 'les', s, i]); m.les.push([i, 2 + Math.floor(r() * 3)]) }
+      if (r() < pr && !m.les.some(x => x[0] === i)) { const mm = c0 + 5 + Math.floor(r() * 38); if (m.exp[s][i] != null && m.exp[s][i] < mm) continue; m.ev.push([mm, 'les', s, i]); m.les.push([i, 2 + Math.floor(r() * 3)]) }
     }
   }
   m.ev.sort((x, y) => x[0] - y[0] || (x[1] === 'gol' ? -1 : 1));
+  m.xi = m.xi.map((xi, s) => xi.filter(i => m.exp[s][i] == null)); // los expulsados ya no están en la cancha
 }
 // Cambios del entretiempo: los que pidió el cuerpo técnico (hasta 5) y, si no, se reemplaza a los lesionados.
 function cambiosET(L, m) {
   for (let s = 0; s < 2; s++) {
     const c = L.clubs[s ? m.a : m.h], cur = m.xi[s], lesion = new Set(m.les.map(x => x[0]));
-    const puede = p => p && p.c === c.id && !(p.les > 0) && !lesion.has(p.id) && (!p.h || enCondiciones(L, L.hum[p.h]) || cur.includes(p.id));
+    const exp = (m.exp && m.exp[s]) || {}, max = 11 - Object.keys(exp).length; // con una roja se juega con uno menos
+    const puede = p => p && p.c === c.id && !(p.les > 0) && !(p.sus > 0) && !lesion.has(p.id) && exp[p.id] == null && (!p.h || enCondiciones(L, L.hum[p.h]) || cur.includes(p.id));
     let xi = cur.filter(i => !lesion.has(i));
     if (c.dt && c.ht && c.ht.n === L.ult.n) { xi = c.ht.xi.filter(i => puede(L.pl[i])); if (TACS[c.ht.tac]) c.tac = c.ht.tac }
     const ht = c.dt && c.ht && c.ht.n === L.ult.n && FORMS[c.ht.f], T = ht ? { ARQ: 1, DEF: ht[0], MED: ht[1], DEL: ht[2] } : formaDeXi(L, m.ps[s] || {});
@@ -671,8 +682,9 @@ function cambiosET(L, m) {
     const usados = new Set(xi), orden = (a, b) => nivelEf(L, b) - nivelEf(L, a) || a.id - b.id;
     const libre = f => c.pl.map(i => L.pl[i]).filter(p => !usados.has(p.id) && puede(p) && f(p)).sort(orden)[0];
     const falta = pos => T[pos] - Object.values(asignar(L, xi, T)).filter(q => q === pos).length;
-    POS.forEach(pos => { while (xi.length < 11 && falta(pos) > 0) { const p = libre(x => x.pos === pos) || libre(x => x.pos !== 'ARQ'); if (!p) break; xi.push(p.id); usados.add(p.id) } });
-    while (xi.length < 11) { const p = libre(() => true); if (!p) break; xi.push(p.id); usados.add(p.id) }
+    xi = xi.slice(0, max);
+    POS.forEach(pos => { while (xi.length < max && falta(pos) > 0) { const p = libre(x => x.pos === pos) || libre(x => x.pos !== 'ARQ'); if (!p) break; xi.push(p.id); usados.add(p.id) } });
+    while (xi.length < max) { const p = libre(() => true); if (!p) break; xi.push(p.id); usados.add(p.id) }
     const entran = xi.filter(i => !cur.includes(i)), salen = cur.filter(i => !xi.includes(i));
     entran.forEach((i, k) => m.ev.push([46, 'cam', s, i, salen[k] ?? null]));
     m.cam[s] = entran.length; m.xi[s] = xi; m.ps[s] = asignar(L, xi, T, ht ? c.ht.ps : m.ps[s]); xi.forEach(i => { if (!m.jug[s].includes(i)) m.jug[s].push(i) });
@@ -688,6 +700,7 @@ function calificar(L, m, r) {
       if (p.pos === 'ARQ') v += (st.ata[i] || 0) * .3 - Math.max(0, g[1 - s] - 1) * .4;
       if (p.pos === 'DEF') v -= Math.max(0, g[1 - s] - 1) * .25;
       if ((st.rem[i] || 0) > 2 && !st.g[i]) v -= .3;
+      if (m.exp && m.exp[s][i] != null) v -= 1.5; else if (m.ama && m.ama[s][i]) v -= .2;
       rat[i] = Math.round(cl(v, 3, 10) * 10) / 10;
       if (fig == null || rat[i] > rat[fig]) fig = i;
     }
@@ -769,7 +782,7 @@ function jugarFecha(L, t, vel, t2) {
   if (L.medio) segundoTiempo(L);
   rivales(L); if (!L.copa) iniciarCopa(L);
   const k = L.f + 1, n = proxima(L);
-  L.pl.forEach(p => { if (p.les > 0) p.les-- });
+  L.pl.forEach(p => { if (p.les > 0) p.les--; if (p.sus > 0) p.sus-- });
   const partidos = [];
   for (let d = 0; d < DIVS.length; d++) partidosDe(L, d, k).forEach(([h, a], i) => {
     const m = iniciar(L, h, a); m.d = d; m.i = i; mitad(L, m, 1, rng(L.seed, 'm', L.temp, k, d, i, 1)); partidos.push(m);
@@ -787,6 +800,7 @@ function segundoTiempo(L) {
     L.res[m.d].push([k, m.h, m.a, m.gh, m.ga]);
     m.ev.forEach(e => { if (e[1] === 'gol') { L.pl[e[3]].g++; if (e[4] != null) L.pl[e[4]].as++ } });
     m.les.forEach(([i, f]) => L.pl[i].les = f);
+    m.ev.forEach(e => { if (e[1] === 'roja') { const p = L.pl[e[3]]; p.sus = 2; if (p.h) noticia(L, `🟥 Te expulsaron en la fecha ${k}: te perdés la próxima fecha.`, p.h) } }); // se descuenta al empezar la fecha que viene
   });
   // Partidos y calificaciones de todos (para el equipo ideal y los premios de la temporada).
   partidos.forEach(m => m.jug.forEach(xi => xi.forEach(i => { const p = L.pl[i]; p.pj = (p.pj || 0) + 1; p.cal = r2((p.cal || 0) + (m.rat[i] || 6)) })));

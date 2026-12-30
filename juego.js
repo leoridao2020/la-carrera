@@ -347,6 +347,7 @@ function evTxt(Lg, e, m) {
   if (t === 'pal') return `🥅 ¡${P(a)} (${club}) la tiró al palo!`;
   if (t === 'afu') return `↗️ ${P(a)} (${club}) remató afuera.`;
   if (t === 'ama') return `🟨 Amarilla para ${P(a)} (${club}).`;
+  if (t === 'roja') return `🟥 ¡Roja${b ? ' directa' : ' (doble amarilla)'} para ${P(a)} (${club})! Se va expulsado.`;
   if (t === 'les') return `🚑 ${P(a)} (${club}) se lesionó.`;
   if (t === 'cam') return `🔁 Cambio en ${club}: entra ${P(a)}${b != null ? `, sale ${P(b)}` : ''}.`;
   return '';
@@ -471,7 +472,7 @@ function vistaAmistoso(Lg) {
   const m = A.m, el = Date.now() - A.t0, min = Math.min(90, Math.floor(el / AM_MIN) - (el > 45 * AM_MIN ? 3 : 0)), fin = el > 96 * AM_MIN, et = !fin && min >= 45 && el < 48 * AM_MIN;
   const ch = Lg.clubs[m.h], ca = Lg.clubs[m.a], n = i => esc(apellido(Lg.pl[i].n)) + (Lg.pl[i].h ? ' 👤' : '');
   const ev = m.ev.filter(e => e[1] !== 'les' && e[0] <= (fin ? 99 : min)), g = [0, 1].map(s => ev.filter(e => e[1] === 'gol' && e[2] === s).length);
-  const txt = e => ({ gol: () => `⚽ <b>¡Gol de ${n(e[3])}!</b>${e[4] != null ? ` <span class="mut">(asistencia de ${n(e[4])})</span>` : ''}`, ata: () => `🧤 ${n(e[4])} le ataja a ${n(e[3])}`, pal: () => `💥 ¡Palo! Remate de ${n(e[3])}`, afu: () => `↗️ Afuera, ${n(e[3])}`, ama: () => `🟨 Amarilla para ${n(e[3])}` }[e[1]] || (() => ''))();
+  const txt = e => ({ gol: () => `⚽ <b>¡Gol de ${n(e[3])}!</b>${e[4] != null ? ` <span class="mut">(asistencia de ${n(e[4])})</span>` : ''}`, ata: () => `🧤 ${n(e[4])} le ataja a ${n(e[3])}`, pal: () => `💥 ¡Palo! Remate de ${n(e[3])}`, afu: () => `↗️ Afuera, ${n(e[3])}`, ama: () => `🟨 Amarilla para ${n(e[3])}`, roja: () => `🟥 <b>¡Roja${e[4] ? ' directa' : ' (doble amarilla)'} para ${n(e[3])}!</b> Se va expulsado.` }[e[1]] || (() => ''))();
   const h = rol() === 'jug' ? yo() : null, mia = h && m.rat[h.pid];
   return `<div class="card"><h3>⚽ Amistoso de práctica</h3>
    <div class="row" style="justify-content:center;gap:14px;font-size:22px;margin:8px 0">${escudo(ch, 34)} <b>${esc(ch.sh)}</b> <b style="font-size:34px">${g[0]} - ${g[1]}</b> <b>${esc(ca.sh)}</b> ${escudo(ca, 34)}</div>
@@ -479,7 +480,41 @@ function vistaAmistoso(Lg) {
    <div class="chat" style="max-height:40vh">${ev.slice().reverse().map(e => `<div class="msg" style="max-width:100%"><small>${e[0]}' · ${esc((e[2] ? ca : ch).sh)}</small><span>${txt(e)}</span></div>`).join('') || '<p class="mut">Arrancó el partido…</p>'}</div>
    ${fin ? `<p style="margin-top:12px">⭐ Figura: <b>${esc(Lg.pl[m.fig].n)}</b> (${String(m.rat[m.fig]).replace('.', ',')})${mia ? ` · Tu calificación: <b>${String(mia).replace('.', ',')}</b>` : ''}</p>
     <p class="okc">Esta noche a las 22 h se juega en serio. ${rol() === 'jug' ? 'Para jugar, acordate de <b>entrenar hoy</b>.' : 'Armá tu formación en <b>Equipo</b> y, en el entretiempo, tenés 5 minutos para hacer cambios.'}</p>
-    <div class="row"><button class="pri" data-act="amistoso">Jugar otro</button><button data-act="amisFin">Volver</button></div>` : `<div class="row" style="margin-top:10px"><button data-act="amisFin">Salir del amistoso</button></div>`}</div>`;
+    <div class="row"><button class="pri" data-act="amistoso">Jugar otro</button><button data-act="amisFin">Volver</button></div>` : `<div class="row" style="margin-top:10px"><button data-act="amisFin">Salir del amistoso</button></div>`}</div>${fin ? resumenPartido(Lg, m, 1) : ''}`;
+}
+// ---- Resumen del partido terminado: estadísticas de los dos equipos y cómo jugó cada uno ----
+function datosPartido(Lg, m, amis) {
+  const jug = m.jug || m.xi, ev = m.ev.filter(e => e[1] !== 'cam' && !(amis && e[1] === 'les')), /* en el amistoso no hay lesiones de verdad */ cnt = (t, s, k = 3) => ev.filter(e => e[1] === t && e[2] === s).length;
+  const est = [0, 1].map(s => ({ goles: cnt('gol', s), remates: ['gol', 'ata', 'pal', 'afu'].reduce((a, t) => a + cnt(t, s), 0), arco: cnt('gol', s) + cnt('ata', s), palos: cnt('pal', s), atajadas: cnt('ata', 1 - s), ama: cnt('ama', s), roja: cnt('roja', s), les: cnt('les', s),
+    prom: (() => { const v = jug[s].map(i => m.rat && m.rat[i]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null })() }));
+  const jugs = [0, 1].map(s => jug[s].map(i => { const p = Lg.pl[i], de = t => ev.filter(e => e[1] === t && e[2] === s && e[3] === i).length;
+    return { i, n: p.n, pos: p.pos, h: !!p.h, r: m.rat ? m.rat[i] : null, g: de('gol'), as: ev.filter(e => e[1] === 'gol' && e[2] === s && e[4] === i).length, ama: de('ama'), roja: de('roja'), les: de('les'), fig: m.fig === i } }).sort((a, b) => M.POS.indexOf(a.pos) - M.POS.indexOf(b.pos)));
+  return { est, jugs };
+}
+const notaCol = r => r == null ? 'var(--mut)' : r >= 7.5 ? '#6fdc95' : r >= 6.5 ? '#ffd23f' : r >= 5.5 ? '#f4a261' : '#ff6b5e';
+const iconos = x => `${x.fig ? '⭐' : ''}${'⚽'.repeat(x.g)}${'🅰️'.repeat(x.as)}${x.roja ? '🟥' : x.ama ? '🟨' : ''}${x.les ? '🚑' : ''}`;
+const nota = r => r == null ? '–' : String(r).replace('.', ',');
+const FILAS_EST = [['Goles', 'goles'], ['Remates', 'remates'], ['Al arco', 'arco'], ['Atajadas', 'atajadas'], ['Palos', 'palos'], ['Amarillas', 'ama'], ['Rojas', 'roja'], ['Promedio de calificación', 'prom']];
+function resumenPartido(Lg, m, amis) {
+  const D = datosPartido(Lg, m, amis), c = [Lg.clubs[m.h], Lg.clubs[m.a]], v = (() => { try { return localStorage.getItem('lp_resvar') || 'a' } catch { return 'a' } })();
+  const val = (k, s) => k === 'prom' ? (D.est[s].prom == null ? '–' : nota(Math.round(D.est[s].prom * 10) / 10)) : D.est[s][k];
+  const filas = FILAS_EST.filter(([, k]) => !(amis && k === 'les'));
+  if (v === 'a') { // A: dos tarjetas lado a lado (estadísticas | jugadores de los dos equipos)
+    const tab = s => `<h4 style="margin:10px 0 4px">${escudo(c[s], 18)} ${esc(c[s].n)}</h4><table>${D.jugs[s].map(x => `<tr${x.fig ? ' class="me"' : ''}><td class="mut" style="font-size:12px">${x.pos}</td><td>${esc(apellido(x.n))}${x.h ? ' 👤' : ''} <span style="font-size:13px">${iconos(x)}</span></td><td class="n"><b style="color:${notaCol(x.r)}">${nota(x.r)}</b></td></tr>`).join('')}</table>`;
+    return `<div class="grid g2" style="margin-top:12px"><div class="card"><h3>📊 Estadísticas</h3><table><tr><th class="n">${esc(c[0].sh)}</th><th></th><th class="n">${esc(c[1].sh)}</th></tr>${filas.map(([n, k]) => `<tr><td class="n"><b>${val(k, 0)}</b></td><td class="mut" style="text-align:center">${n}</td><td class="n"><b>${val(k, 1)}</b></td></tr>`).join('')}</table></div>
+     <div class="card"><h3>👥 Jugadores</h3>${tab(0)}${tab(1)}</div></div>`;
+  }
+  if (v === 'b') { // B: estilo transmisión: barras comparativas arriba y los dos planteles en columnas
+    const barra = (n, k) => { const a = +String(val(k, 0)).replace(',', '.') || 0, b = +String(val(k, 1)).replace(',', '.') || 0, t = a + b || 1;
+      return `<div style="margin:8px 0"><div class="row" style="justify-content:space-between;font-size:14px"><b>${val(k, 0)}</b><span class="mut">${n}</span><b>${val(k, 1)}</b></div><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:#0a2219"><i style="width:${a / t * 100}%;background:${c[0].c1}"></i><i style="flex:1"></i><i style="width:${b / t * 100}%;background:${c[1].c1}"></i></div></div>` };
+    const col = s => `<div><div class="row" style="gap:6px;margin-bottom:6px">${escudo(c[s], 22)}<b>${esc(c[s].sh)}</b></div>${D.jugs[s].map(x => `<div class="row" style="justify-content:space-between;gap:4px;padding:5px 0;border-bottom:1px solid var(--ln);flex-wrap:nowrap"><span style="font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(apellido(x.n))}${x.h ? '👤' : ''} ${iconos(x)}</span><b style="flex:none;background:${notaCol(x.r)};color:#0b2a1f;border-radius:6px;padding:1px 6px;font-size:13px">${nota(x.r)}</b></div>`).join('')}</div>`;
+    return `<div class="card" style="margin-top:12px"><h3>📊 Estadísticas del partido</h3>${filas.map(([n, k]) => barra(n, k)).join('')}</div>
+     <div class="card" style="margin-top:12px"><h3>👥 Cómo jugaron</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${col(0)}${col(1)}</div></div>`;
+  }
+  // C: compacta: estadísticas en cuadritos y una sola lista ordenada por calificación
+  const todos = D.jugs.flatMap((l, s) => l.map(x => ({ ...x, s }))).sort((a, b) => (b.r || 0) - (a.r || 0));
+  return `<div class="card" style="margin-top:12px"><h3>📊 Resumen</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center">${filas.map(([n, k]) => `<div style="background:#0a2219;border-radius:10px;padding:6px 2px"><div class="mut" style="font-size:11px">${n.replace('Promedio de calificación', 'Promedio')}</div><b>${val(k, 0)}</b> <span class="mut">-</span> <b>${val(k, 1)}</b></div>`).join('')}</div>
+   <h4 style="margin:14px 0 6px">👥 Jugadores (de mejor a peor)</h4><table>${todos.map((x, j) => `<tr${x.fig ? ' class="me"' : ''}><td class="mut">${j + 1}</td><td>${escudo(c[x.s], 16)} ${esc(apellido(x.n))}${x.h ? ' 👤' : ''} <span class="mut" style="font-size:12px">${x.pos}</span> ${iconos(x)}</td><td class="n"><b style="color:${notaCol(x.r)}">${nota(x.r)}</b></td></tr>`).join('')}</table></div>`;
 }
 setInterval(() => { if (S.view === 'amistoso' && S.amis && Date.now() - S.amis.t0 < 98 * AM_MIN && !document.hidden) render() }, AM_MIN);
 
