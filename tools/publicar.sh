@@ -8,6 +8,10 @@ export WRANGLER_SEND_METRICS=false
 limpiar() { printf '%s' "$1" | tr -d ' \t\r\n"'"'" | sed 's/^Bearer//I'; }
 export CLOUDFLARE_API_TOKEN="$(limpiar "$CLOUDFLARE_API_TOKEN")"
 export CLOUDFLARE_ACCOUNT_ID="$(limpiar "$CLOUDFLARE_ACCOUNT_ID")"
+# Si se cargaron al revés (el ID en el lugar del token), los da vuelta.
+if [[ "$CLOUDFLARE_API_TOKEN" =~ ^[0-9a-fA-F]{32}$ ]] && ! [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]]; then
+  echo "Los secretos estaban al revés: los acomodo."; T="$CLOUDFLARE_ACCOUNT_ID"; export CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_API_TOKEN"; export CLOUDFLARE_API_TOKEN="$T"
+fi
 echo "Token: ${#CLOUDFLARE_API_TOKEN} caracteres. Account ID: ${#CLOUDFLARE_ACCOUNT_ID} caracteres (tiene que tener 32)."
 if ! [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]]; then echo "El Account ID no tiene el formato correcto (32 letras y números del 0-9 y a-f)."; fi
 if ! [[ "$CLOUDFLARE_API_TOKEN" =~ ^[A-Za-z0-9_-]+$ ]]; then echo "El token tiene caracteres raros: puede que se haya pegado otra cosa."; fi
