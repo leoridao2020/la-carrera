@@ -87,6 +87,22 @@ async function quitarPorPago(env, pago, motivo, ctx) {
   return r;
 }
 
+// Una vez por día: premio para quien invitó y para el invitado, cuando el invitado ya jugó 3 partidos (o, si es DT, tiene club).
+// Máximo 10 invitaciones premiadas por persona.
+async function pagarInvitaciones(env, ctx) {
+  const filas = (await env.DB.prepare('SELECT u.uid, u.ref, i.email FROM usuarios u JOIN usuarios i ON i.uid = u.ref WHERE u.premiado = 0 AND u.ref IS NOT NULL LIMIT 300').all()).results;
+  for (const f of filas) {
+    const rs = await roles(env, f.uid), rol = rs.jug ? 'jug' : rs.dt ? 'dt' : null; if (!rol) continue;
+    if (!(await liga(env, rs[rol]).invitadoListo({ ...(await base(env, rs[rol])), uid: f.uid, rol }))) continue;
+    const ya = await env.DB.prepare('SELECT COUNT(*) n FROM usuarios WHERE ref = ? AND premiado = 1').bind(f.ref).first();
+    await env.DB.prepare('UPDATE usuarios SET premiado = 1 WHERE uid = ?').bind(f.uid).run();
+    await liga(env, rs[rol]).premioInvitar({ ...(await base(env, rs[rol])), uid: f.uid, rol, txt: 'Bienvenida: entraste con la invitación de un amigo.' }); if (ctx) olvidarLiga(ctx, rs[rol]);
+    if (ya && ya.n >= 10) continue;
+    const rr = await roles(env, f.ref), rr0 = rr.jug ? 'jug' : rr.dt ? 'dt' : null;
+    if (rr0) { await liga(env, rr[rr0]).premioInvitar({ ...(await base(env, rr[rr0])), uid: f.ref, rol: rr0, txt: 'Un amigo que invitaste ya está jugando.' }); if (ctx) olvidarLiga(ctx, rr[rr0]) }
+  }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
@@ -100,7 +116,8 @@ export default {
         if (clave.length < 6 || clave.length > 100) return err('La clave tiene que tener al menos 6 letras o números.');
         if (await env.DB.prepare('SELECT 1 FROM usuarios WHERE email = ?').bind(email).first()) return err('Ese correo ya tiene una cuenta. Entrá con tu clave.');
         const u = nuevoUid(), h = await hashClave(clave);
-        await env.DB.prepare('INSERT INTO usuarios (uid, email, hash, sal, creado) VALUES (?, ?, ?, ?, ?)').bind(u, email, h.hash, h.sal, Date.now()).run();
+        const ref = /^u[a-z0-9]{6,20}$/.test(String(b.ref || '')) && (await env.DB.prepare('SELECT 1 FROM usuarios WHERE uid = ?').bind(b.ref).first()) ? b.ref : null;
+        await env.DB.prepare('INSERT INTO usuarios (uid, email, hash, sal, creado, ref) VALUES (?, ?, ?, ?, ?, ?)').bind(u, email, h.hash, h.sal, Date.now(), ref).run();
         return J({ ok: 1, uid: u }, 200, { 'Set-Cookie': cookie(await crearToken(env, u), req) });
       }
       if (p === '/api/entrar' && met === 'POST') {
@@ -129,6 +146,13 @@ export default {
         const cache = caches.default, hit = await cache.match(CLAVE_TRIB); if (hit) return new Response(hit.body, hit);
         const res = new Response(JSON.stringify(await tribuna(env).lista()), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${TTL_TRIB}` } });
         ctx.waitUntil(cache.put(CLAVE_TRIB, res.clone())); return res;
+      }
+      // Ranking de personas de todos los países: se arma cada 10 minutos y se reparte desde la caché.
+      if (p === '/api/ranking' && met === 'GET') {
+        const cache = caches.default, clave = 'https://cache.la-plantilla/ranking', hit = await cache.match(clave); if (hit) return new Response(hit.body, hit);
+        const todos = (await Promise.all(M.PAISES.map(async x => { try { return await liga(env, x.id).ranking(await base(env, x.id)) } catch { return null } }))).filter(Boolean);
+        const res = new Response(JSON.stringify({ ts: Date.now(), jug: todos.flatMap(t => t.jug), dt: todos.flatMap(t => t.dt) }), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=600' } });
+        ctx.waitUntil(cache.put(clave, res.clone())); return res;
       }
       if (!uid) return err('Tenés que entrar con tu cuenta.', 401);
       // ---- tu cuenta y tus roles ----
@@ -263,6 +287,7 @@ export default {
       if (p === '/api/push' && met === 'POST') { const b = await leerJSON(req); if (!b.endpoint || !/^https:\/\//.test(b.endpoint)) return err('Suscripción inválida.'); await env.DB.prepare('INSERT OR REPLACE INTO push (endpoint, uid, creado) VALUES (?, ?, ?)').bind(b.endpoint, uid, Date.now()).run(); return J({ ok: 1 }) }
       if (p === '/api/avisos/ultimo') { const a = await env.DB.prepare('SELECT id, txt, url FROM avisos WHERE uid = ? AND visto = 0 ORDER BY id LIMIT 1').bind(uid).first(); if (a) await env.DB.prepare('UPDATE avisos SET visto = 1 WHERE id = ?').bind(a.id).run(); return J(a || { txt: 'Hay novedades en La Plantilla.' }) }
       // ---- solo para probar (si el servidor está en modo prueba): adelantar el reloj de un país ----
+      if (p === '/api/prueba/invitaciones' && met === 'POST' && env.PRUEBA === '1') { await pagarInvitaciones(env, ctx); return J({ ok: 1 }) }
       if (p === '/api/prueba/adelantar' && met === 'POST' && env.PRUEBA === '1') { const b = await leerJSON(req); const co = b.co; const v = await liga(env, co).adelantar({ ...(await base(env, co)), ms: +b.ms || M.DAY }); olvidarLiga(ctx, co); return J({ v }) }
       return err('No existe.', 404);
     } catch (e) { return err('Error del servidor: ' + (e && e.message || e), 500) }
@@ -271,7 +296,8 @@ export default {
   async scheduled(ev, env, ctx) {
     if (ev.cron === '0 23 * * *') { // 20:00 en Argentina: a quien todavía no entrenó
       const lista = []; for (const p of M.PAISES) { const u = await liga(env, p.id).sinEntrenar(await base(env, p.id)); u.forEach(x => lista.push({ uid: x, txt: '🏋️ ¡Hoy todavía no entrenaste! Si no entrenás, a las 22 h no jugás.' })) }
-      return avisar(env, lista);
+      await avisar(env, lista);
+      return pagarInvitaciones(env, ctx);
     }
     // Copa de Selecciones: cuando todos los países terminaron la temporada.
     const c = await config(env), infos = await Promise.all(M.PAISES.map(async p => liga(env, p.id).seleccionInfo(await base(env, p.id))));

@@ -13,6 +13,13 @@ Es un juego hermano de [La Comisión](https://github.com/leoridao2020/la-comisio
 
 > **Estado:** se juega **online** cuando la página la sirve el servidor en Cloudflare (cuentas con correo y clave, mundo compartido, chat y avisos). Si se abre sin servidor (el archivo suelto o una vista previa), funciona en **modo local** para probar.
 
+
+### Novedades
+- **Aviso de gol en vivo:** al jugador le llegan sus goles y al cuerpo técnico los de su club, justo cuando pasan en la transmisión, y a todos el resultado final (con la calificación).
+- **🏆 Ranking de personas** (pestaña Liga): nivel, goles, figuras y DTs, de tu país o de toda Latinoamérica. Se arma cada 10 minutos.
+- **🤝 Invitar amigos:** cada uno tiene su link (laplantilla.net.ar/#invita-código). Cuando el amigo juega 3 partidos (o compra su club), los dos ganan un premio en plata del juego (5.000 al jugador o 20.000 a la caja del club). Máximo 10 invitaciones premiadas por persona.
+- **⚽ Amistoso de práctica** y **📸 imagen para compartir** el partido en historias.
+
 ## Cómo probarlo
 
 Abrí `index.html` en el navegador. Si lo abrís como archivo y no carga, levantá un servidor simple en la carpeta del juego y entrá a `http://localhost:8000`:

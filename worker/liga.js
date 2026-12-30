@@ -19,7 +19,8 @@ export class Liga extends DurableObject {
     if (this.L) return;
     const fila = this.sql.exec("SELECT v FROM kv WHERE k = 'liga'").toArray()[0], meta = this.sql.exec("SELECT v FROM kv WHERE k = 'meta'").toArray()[0];
     if (fila) { this.L = JSON.parse(fila.v); const m = JSON.parse(meta.v); this.v = m.v; this.inicio = m.inicio }
-    else { this.L = M.crearLiga(seed, co); this.v = 1; this.inicio = inicio; this.guardar() }
+    else { this.L = M.crearLiga(seed, co); this.v = 1; this.inicio = inicio; this.avq = []; this.guardar() }
+    const cola = this.sql.exec("SELECT v FROM kv WHERE k = 'avq'").toArray()[0]; this.avq = cola ? JSON.parse(cola.v) : [];
   }
   guardar() {
     this.v++;
@@ -27,6 +28,12 @@ export class Liga extends DurableObject {
     this.sql.exec("INSERT OR REPLACE INTO kv (k, v) VALUES ('meta', ?)", JSON.stringify({ v: this.v, inicio: this.inicio }));
   }
   hora(n) { return this.inicio + (n - 1) * M.DAY }
+  // Cola de avisos en vivo: se agrupan de a 20 segundos para despertar menos veces; los viejos (más de 3 minutos) no se mandan.
+  encolar(lista, now) {
+    const nuevos = lista.filter(a => a.at > now - 180000).map(a => ({ ...a, at: Math.ceil(a.at / 20000) * 20000 })); if (!nuevos.length) return;
+    this.avq = (this.avq || []).concat(nuevos).sort((a, b) => a.at - b.at); this.guardarCola();
+  }
+  guardarCola() { this.sql.exec("INSERT OR REPLACE INTO kv (k, v) VALUES ('avq', ?)", JSON.stringify(this.avq || [])) }
   // Juega lo que corresponda según la hora y deja programada la próxima alarma. Junta los avisos nuevos.
   async alDia() {
     if (this.enCurso) return false; this.enCurso = true; // nunca dos veces a la vez (los otros países pueden preguntar mientras tanto)
@@ -37,10 +44,11 @@ export class Liga extends DurableObject {
     let cambio = false;
     for (let i = 0; i < 500; i++) {
       const t = this.hora(L.total + 1);
-      if (L.medio) { if (now >= L.ult.t2) { if (M.OFERTAS_K.includes(L.ult.k) && Object.keys(L.hum).length) L._ext = await this.extranjeros(); M.segundoTiempo(L); delete L._ext; cambio = true; continue } break }
+      if (L.medio) { if (now >= L.ult.t2) { if (M.OFERTAS_K.includes(L.ult.k) && Object.keys(L.hum).length) L._ext = await this.extranjeros(); M.segundoTiempo(L); delete L._ext; this.encolar(M.avisosEnVivo(L, 2), now); cambio = true; continue } break }
       if (M.copaToca(L) && now >= t - M.COPA_ANTES) { M.jugarCopa(L, t - M.COPA_ANTES, VEL); cambio = true; continue }
       if (now >= t) {
         M.jugarFecha(L, t, VEL, t + HT_MS); cambio = true;
+        this.encolar(M.avisosEnVivo(L, 1), now);
         // Aviso al cuerpo técnico de los clubes que juegan: en el entretiempo hay 5 minutos para cambios.
         if (now - t < 5 * 60000) L.ult.partidos.forEach(m => [m.h, m.a].forEach(cid => { const c = L.clubs[cid]; if (c.dt) M.staff(c).forEach(u => avisos.push({ uid: u, txt: `⚽ Arrancó el partido de ${c.n}. En el entretiempo tenés 5 minutos para hacer cambios.`, url: '/' })) }));
         continue;
@@ -48,8 +56,10 @@ export class Liga extends DurableObject {
       break;
     }
     if (cambio) this.guardar();
+    // Avisos en vivo que ya "pasaron" en la transmisión (goles y resultado final).
+    const cola = this.avq || [], ya = cola.filter(a => a.at <= now + 5000); if (ya.length) { ya.forEach(a => avisos.push({ uid: a.uid, txt: a.txt, url: '/' })); this.avq = cola.filter(a => a.at > now + 5000); this.guardarCola() }
     L.news.forEach(x => { if (!antes.has(x) && x.u && IMPORTANTE.test(x.t) && Date.now() - this.hora(x.n) < 2 * M.DAY) avisos.push({ uid: x.u, txt: x.t, url: '/' }) });
-    const t = this.hora(L.total + 1), prox = L.medio ? L.ult.t2 : M.copaToca(L) ? t - M.COPA_ANTES : t;
+    const t = this.hora(L.total + 1), prox0 = L.medio ? L.ult.t2 : M.copaToca(L) ? t - M.COPA_ANTES : t, prox = this.avq && this.avq.length ? Math.min(prox0, this.avq[0].at) : prox0;
     const al = Math.max(prox, now + 1000); if (al !== this.alarma) { this.alarma = al; await this.ctx.storage.setAlarm(al) } // se guarda solo si cambió
     if (avisos.length) this.ctx.waitUntil(avisar(this.env, avisos));
     return cambio;
@@ -85,6 +95,9 @@ export class Liga extends DurableObject {
   async seleccionInfo(o) { await this.preparar(o); const L = this.L, s = M.seleccion(L); return { co: L.co, temp: L.temp, f: L.f, medio: !!L.medio, xi: s.xi, nivel: s.nivel, hecha: L.selec ? L.selec.temp : 0 } }
   async aplicarSeleccion(o) { await this.preparar(o); const antes = new Set(this.L.news); M.aplicarCopaSel(this.L, o.res, o.xi, o.nivel); this.guardar(); this.avisosNuevos(antes); return true }
   async darEdicion(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.darEdicion(this.L, o.uid); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
+  async invitadoListo(o) { await this.preparar(o); return M.invitadoListo(this.L, o.uid, o.rol) }
+  async premioInvitar(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.premioInvitar(this.L, o.uid, o.rol, o.txt); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
+  async ranking(o) { await this.preparar(o); return M.rankingLiga(this.L) }
   // El creador del juego le saca el club a un DT (pago devuelto).
   async quitarClub(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.quitarClub(this.L, o.uid, o.cid, o.motivo); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
   // Ofertas del exterior: resumen de este país y de los demás (se pide solo en las fechas con ofertas).

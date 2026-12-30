@@ -1,6 +1,6 @@
 // La Plantilla · service worker: deja instalar el juego en el celular, lo abre aunque no haya señal
 // (con lo último que se guardó) y muestra los avisos.
-const CACHE = 'la-plantilla-v14';
+const CACHE = 'la-plantilla-v15';
 const ARCHIVOS = ['./', 'index.html', 'motor.js', 'juego.js', 'manifest.webmanifest', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/apple-touch-icon.png', 'iconos/favicon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(ARCHIVOS.map(a => c.add(a).catch(() => null)))).then(() => self.skipWaiting())) });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())) });

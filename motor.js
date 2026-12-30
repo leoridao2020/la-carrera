@@ -697,6 +697,42 @@ function calificar(L, m, r) {
 // Para pruebas y para ponerse al día: un partido entero sin cambios del entretiempo.
 function simular(L, h, a, r) { const m = iniciar(L, h, a); mitad(L, m, 1, r); cambiosET(L, m); mitad(L, m, 2, r); calificar(L, m, r); return m }
 
+// Premio por invitar amigos (plata del juego): al jugador en su bolsillo, al DT en la caja del club.
+const PREMIO_INVITAR = { jug: 5000, dt: 20000 };
+function premioInvitar(L, uid, rol, txt) {
+  if (rol === 'jug') { const h = L.hum[uid]; if (!h) return { err: 'No tiene jugador acá.' }; h.plata += PREMIO_INVITAR.jug; noticia(L, `🤝 ${txt} Premio: ${PREMIO_INVITAR.jug}.`, uid); return { ok: 1 } }
+  const D = L.dts && L.dts[uid], c = D && D.club != null && L.clubs[D.club]; if (!c) return { err: 'No tiene club acá.' };
+  c.caja += PREMIO_INVITAR.dt; noticia(L, `🤝 ${txt} Premio para la caja: ${PREMIO_INVITAR.dt}.`, uid); return { ok: 1 };
+}
+// ¿Ya cuenta la invitación? El jugador, cuando jugó 3 partidos; el DT, cuando tiene club.
+function invitadoListo(L, uid, rol) { if (rol === 'jug') { const h = L.hum[uid]; return !!(h && (h.est.pj || 0) >= 3) } const D = L.dts && L.dts[uid]; return !!(D && D.club != null) }
+// Ranking de personas de este país (el servidor junta todos los países para el de Latinoamérica).
+function rankingLiga(L) {
+  const pos = {}; L.divs.forEach((ids, d) => tabla(L, d).forEach((x, i) => pos[x.id] = { i: i + 1, pts: x.pts }));
+  const jug = Object.values(L.hum).filter(h => !h.bot).map(h => { const p = L.pl[h.pid], c = L.clubs[p.c]; return { n: h.nombre, co: L.co, c: c.n, dv: c.dv, pos: h.pos, niv: Math.round(nivel(h) * 10) / 10, g: h.est.g || 0, as: h.est.as || 0, fig: h.est.fig || 0, pj: h.est.pj || 0 } });
+  const dt = Object.values(L.dts || {}).filter(D => D.rol !== 'ay' && D.club != null && !D.bot).map(D => { const c = L.clubs[D.club]; return { n: D.nombre, co: L.co, c: c.n, dv: c.dv, pos: pos[c.id].i, pts: pos[c.id].pts } });
+  return { co: L.co, jug, dt };
+}
+// Avisos en vivo: cuándo "pasa" cada gol en la transmisión (el partido se calcula al empezar y se muestra minuto a minuto).
+// Al jugador le llegan sus goles; al cuerpo técnico, los goles de su club; y a todos, el resultado final.
+function avisosEnVivo(L, half) {
+  const u = L.ult; if (!u || !u.partidos) return [];
+  const out = [], vel = u.vel, cuando = min => min <= 45 ? u.t + (min - 1) * vel : u.t2 + (min - 46) * vel;
+  u.partidos.forEach(m => {
+    const lados = [m.h, m.a], gente = sd => { const c = L.clubs[lados[sd]]; return (m.xi[sd] || []).map(i => L.pl[i]).filter(p => p && p.h).map(p => ({ uid: p.h, pid: p.id, jug: 1 })).concat(c.dt ? staff(c).map(uid => ({ uid })) : []) };
+    const g = [0, 0];
+    m.ev.filter(e => e[1] === 'gol').sort((a, b) => a[0] - b[0]).forEach(e => {
+      const sd = e[2]; g[sd]++; if ((half === 1) !== (e[0] <= 45)) return;
+      const c = L.clubs[lados[sd]], r = L.clubs[lados[1 - sd]], q = L.pl[e[3]], gf = g[sd], gc = g[1 - sd], at = cuando(e[0]);
+      gente(sd).forEach(x => { if (x.jug && x.pid !== e[3]) return; out.push({ at, uid: x.uid, txt: x.jug ? `⚽ ¡Gol tuyo! ${c.sh} ${gf}-${gc} ${r.sh} al ${e[0]}'` : `⚽ ¡Gol de ${q.n}! ${c.n} ${gf}-${gc} ${r.n} al ${e[0]}'` }) });
+    });
+    if (half === 2) [0, 1].forEach(sd => {
+      const c = L.clubs[lados[sd]], r = L.clubs[lados[1 - sd]], gf = sd ? m.ga : m.gh, gc = sd ? m.gh : m.ga;
+      gente(sd).forEach(x => out.push({ at: u.t2 + 48 * vel, uid: x.uid, txt: `🏁 Final: ${c.n} ${gf}-${gc} ${r.n}. ${gf > gc ? '¡Ganaron!' : gf === gc ? 'Empataron.' : 'Perdieron.'}${x.jug && m.rat && m.rat[x.pid] != null ? ` Tu calificación: ${String(m.rat[x.pid]).replace('.', ',')}.` : ''}` }));
+    });
+  });
+  return out;
+}
 // Amistoso de práctica: un partido entero contra un club de la misma división, sin tocar la liga (no cuenta para nada).
 // Las personas del club juegan siempre (aunque no hayan entrenado), así ven cómo es un partido.
 function amistoso(L, cid, n) {
@@ -1062,7 +1098,7 @@ function censurar(txt) {
 const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
 
 const API = {
-  amistoso, darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,
+  PREMIO_INVITAR, premioInvitar, invitadoListo, rankingLiga, avisosEnVivo, amistoso, darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
