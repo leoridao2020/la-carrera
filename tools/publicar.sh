@@ -46,4 +46,5 @@ if ! tiene VAPID_PRIVADA || ! tiene VAPID_PUBLICA; then
   echo "$V" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).VAPID_PUBLICA))" | $W secret put VAPID_PUBLICA
 fi
 if [ -n "${MP_ACCESS_TOKEN:-}" ]; then printf '%s' "$MP_ACCESS_TOKEN" | $W secret put MP_TOKEN; fi
+if [ -n "${ADMIN_EMAIL:-}" ]; then printf '%s' "$(limpiar "$ADMIN_EMAIL")" | $W secret put ADMIN_EMAIL; fi
 echo "¡Listo! La Plantilla está publicada."

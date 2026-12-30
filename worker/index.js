@@ -6,6 +6,8 @@ export { Liga } from './liga.js';
 
 const J = (o, st = 200, h = {}) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h } });
 const err = (m, st = 400) => J({ err: m }, st);
+// Dueño del juego: el correo va como secreto ADMIN_EMAIL (nunca en el código). Puede ser más de uno, separados por coma.
+const esAdmin = (env, email) => !!email && String(env.ADMIN_EMAIL || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean).includes(String(email).toLowerCase());
 const PAISES = new Set(M.PAISES.map(p => p.id));
 const ROLES = ['jug', 'dt', 'ay'];
 
@@ -108,7 +110,23 @@ export default {
       }
       if (!uid) return err('Tenés que entrar con tu cuenta.', 401);
       // ---- tu cuenta y tus roles ----
-      if (p === '/api/yo') { const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first(); if (!u) return err('Cuenta inexistente.', 401); const c = await config(env); return J({ uid, email: u.email, roles: await roles(env, uid), inicio: c.inicio, ahora: Date.now(), beta: env.BETA === '1' || !env.MP_TOKEN, prueba: env.PRUEBA === '1' }) }
+      if (p === '/api/yo') { const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first(); if (!u) return err('Cuenta inexistente.', 401); const c = await config(env); return J({ uid, email: u.email, admin: esAdmin(env, u.email), roles: await roles(env, uid), inicio: c.inicio, ahora: Date.now(), beta: env.BETA === '1' || !env.MP_TOKEN, prueba: env.PRUEBA === '1' }) }
+      // ---- caja de sugerencias ----
+      if (p === '/api/sugerencia' && met === 'POST') {
+        const b = await leerJSON(req), txt = String(b.txt || '').trim().slice(0, 1500);
+        if (txt.length < 3) return err('Escribí tu sugerencia.');
+        const ult = await env.DB.prepare('SELECT ts FROM sugerencias WHERE uid = ? ORDER BY ts DESC LIMIT 1').bind(uid).first();
+        if (ult && Date.now() - ult.ts < 30000) return err('Esperá un ratito antes de mandar otra.');
+        const rs = await roles(env, uid), quien = Object.entries(rs).map(([r, co]) => `${{ jug: 'jugador', dt: 'DT', ay: 'ayudante' }[r]} en ${M.PX[co] ? M.PX[co].n : co}`).join(', ') || 'sin personaje';
+        await env.DB.prepare('INSERT INTO sugerencias (uid, txt, quien, ts) VALUES (?, ?, ?, ?)').bind(uid, txt, quien, Date.now()).run();
+        return J({ ok: 1, msg: '¡Gracias! Tu sugerencia le llegó al creador del juego.' });
+      }
+      if (p.startsWith('/api/sugerencias')) {
+        const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first();
+        if (!u || !esAdmin(env, u.email)) return err('Solo el creador del juego puede ver esto.', 403);
+        if (p === '/api/sugerencias' && met === 'GET') return J({ ok: 1, lista: (await env.DB.prepare('SELECT s.id, s.txt, s.quien, s.ts, u.email FROM sugerencias s LEFT JOIN usuarios u ON u.uid = s.uid ORDER BY s.id DESC LIMIT 500').all()).results });
+        if (p === '/api/sugerencias/borrar' && met === 'POST') { const b = await leerJSON(req); await env.DB.prepare('DELETE FROM sugerencias WHERE id = ?').bind(+b.id || 0).run(); return J({ ok: 1 }) }
+      }
       if (p === '/api/crear' && met === 'POST') {
         const b = await leerJSON(req), papel = b.papel, pais = b.pais, rs = await roles(env, uid);
         if (!ROLES.includes(papel) || !PAISES.has(pais)) return err('Datos incompletos.');

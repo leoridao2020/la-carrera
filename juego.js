@@ -80,7 +80,7 @@ async function bajarLiga(co, forzar) {
 const paisesMios = () => [...new Set(['jug', 'dt', 'ay'].filter(k => G[k]).map(k => G[k].pais))];
 async function entrarOnline() {
   const yo = await api('/api/yo'); if (yo.err) { NET = { login: true, etag: {} }; G = { v: 2, online: 1, ligas: {}, inicio: 0, adel: 0 }; render(); return }
-  NET = { uid: yo.uid, email: yo.email, roles: yo.roles, inicio: yo.inicio, beta: yo.beta, prueba: yo.prueba, etag: {} };
+  NET = { uid: yo.uid, email: yo.email, admin: !!yo.admin, roles: yo.roles, inicio: yo.inicio, beta: yo.beta, prueba: yo.prueba, etag: {} };
   G = { v: 2, online: 1, seed: '', inicio: yo.inicio, adel: 0, rol: (G && G.rol) || null, ligas: {} };
   ['jug', 'dt', 'ay'].forEach(k => { if (yo.roles[k]) G[k] = { uid: yo.uid, pais: yo.roles[k] } });
   try { const r = localStorage.getItem('lp_rol'); if (r && G[r]) G.rol = r } catch { }
@@ -825,9 +825,24 @@ function vistaDTCarrera(Lg) {
    <h3 style="margin-top:14px">Novedades</h3><ul class="news">${Lg.news.filter(x => x.u === D.uid).slice(0, 8).map(x => `<li>${esc(conPesos(x.t))}${/^(Fecha \d+:|🏆 Copa|🔥 CLÁSICO)/u.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`).join('') || '<li class="mut">Nada por ahora.</li>'}</ul></div></div>`;
 }
 
+// Caja de sugerencias: cualquiera con cuenta escribe; solo el creador del juego (ADMIN_EMAIL en el servidor) las lee.
+function cardSugerencias() {
+  const fecha = ts => new Date(ts).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return `<div class="grid g2" style="margin-top:16px" id="sugerencias"><div class="card"><h3>💡 Sugerencias</h3>
+   <p class="mut">¿Se te ocurre algo para mejorar el juego o encontraste un problema? Contalo acá: lo lee solamente el creador del juego.</p>
+   <textarea id="sgtxt" maxlength="1500" rows="4" placeholder="Escribí tu idea…" style="width:100%;margin:8px 0">${esc(S.sgtxt || '')}</textarea>
+   <button class="pri" data-act="sugerir">Enviar sugerencia</button></div>
+   ${NET.admin ? `<div class="card"><h3>📬 Sugerencias recibidas</h3><p class="mut">Esto lo ves solo vos.</p>
+    ${S.sug ? (S.sug.length ? `<div class="row" style="margin:8px 0"><button data-act="copiarSug">Copiar todas</button><button data-act="verSug">Actualizar</button></div>
+     ${S.sug.map(x => `<div class="it"><div><span class="mut" style="font-size:13px">${fecha(x.ts)} · ${esc(x.quien)}${x.email ? ' · ' + esc(x.email) : ''}</span><br>${esc(x.txt)}</div><div><button class="sm no" data-act="borrarSug" data-id="${x.id}">Borrar</button></div></div>`).join('')}`
+      : '<p class="mut">Todavía no llegó ninguna.</p><button data-act="verSug">Actualizar</button>') : '<button class="pri" data-act="verSug">Ver sugerencias</button>'}</div>` : ''}</div>`;
+}
+addEventListener('input', e => { if (e.target && e.target.id === 'sgtxt') S.sgtxt = e.target.value });
+addEventListener('hashchange', () => { if (location.hash === '#sugerencias' && ONLINE() && NET && !NET.login) { S.view = 'ajustes'; render(); setTimeout(() => { const el = document.getElementById('sugerencias'); if (el) el.scrollIntoView({ behavior: 'smooth' }) }, 50) } });
+
 function vistaAjustes(Lg) {
   const bots = Object.values(Lg.hum).filter(x => x.bot).length;
-  if (ONLINE()) return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}${cardAvisos()}</div><div class="grid g2"><div class="card"><h3>Tu cuenta</h3><p class="mut">${esc(NET.email)}</p>${!G.dt ? '<p class="mut">También podés ser DT (en otro país).</p><button data-act="sumarPapel" data-papel="dt">Crear también un DT</button>' : ''}${!G.jug ? '<p class="mut">También podés ser jugador (en otro país).</p><button data-act="sumarPapel" data-papel="jug">Crear también un jugador</button>' : ''}<div class="row" style="margin-top:12px"><button data-act="verGuia">Ver la guía otra vez</button><button class="no" data-act="salir">Salir de la cuenta</button></div></div>${NET.prueba ? '<div class="card"><h3>Modo prueba del servidor</h3><p class="mut">Adelanta el reloj de tus países un día.</p><button data-act="adelantarOnline">Adelantar un día</button></div>' : ''}</div>`;
+  if (ONLINE()) return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}${cardAvisos()}</div><div class="grid g2"><div class="card"><h3>Tu cuenta</h3><p class="mut">${esc(NET.email)}</p>${!G.dt ? '<p class="mut">También podés ser DT (en otro país).</p><button data-act="sumarPapel" data-papel="dt">Crear también un DT</button>' : ''}${!G.jug ? '<p class="mut">También podés ser jugador (en otro país).</p><button data-act="sumarPapel" data-papel="jug">Crear también un jugador</button>' : ''}<div class="row" style="margin-top:12px"><button data-act="verGuia">Ver la guía otra vez</button><button class="no" data-act="salir">Salir de la cuenta</button></div></div>${NET.prueba ? '<div class="card"><h3>Modo prueba del servidor</h3><p class="mut">Adelanta el reloj de tus países un día.</p><button data-act="adelantarOnline">Adelantar un día</button></div>' : ''}</div>` + cardSugerencias();
   return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}</div><div class="grid g2"><div class="card"><h3>Modo prueba</h3>
    <p class="mut">En el juego de verdad hay una fecha por día a las 22:00 (Argentina). Para probar, podés adelantar fechas. En la fecha adelantada cada tiempo dura 18 segundos y el entretiempo 5 minutos (para hacer cambios con calma; si terminás antes, hay un botón para arrancar el segundo tiempo). Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo.</p>
    <div class="row"><button class="pri" data-act="adelantar" data-n="1">Jugar la próxima fecha ahora</button><button data-act="adelantar" data-n="5">Jugar 5 fechas</button><button data-act="adelantar" data-n="19">Jugar media temporada</button></div>
@@ -942,6 +957,10 @@ document.addEventListener('click', ev => {
   const a = b.dataset.act; if (!a) return;
   if (a === 'crear') return crear();
   if (a === 'cambiarLogin') { S.registro = !S.registro; render(); return }
+  if (a === 'sugerir') { const t = (S.sgtxt || '').trim(); if (t.length < 3) return toast('Escribí tu sugerencia.', 1); b.disabled = true; api('/api/sugerencia', { txt: t }).then(r => { if (r.err) toast(r.err, 1); else { S.sgtxt = ''; toast(r.msg); if (S.sug) S.sug = null } render() }); return }
+  if (a === 'verSug') { api('/api/sugerencias').then(r => { if (r.err) toast(r.err, 1); else S.sug = r.lista; render() }); return }
+  if (a === 'borrarSug') { preguntar('¿Borrar esta sugerencia?', () => api('/api/sugerencias/borrar', { id: +b.dataset.id }).then(() => { S.sug = (S.sug || []).filter(x => x.id !== +b.dataset.id); render() })); return }
+  if (a === 'copiarSug') { const t = (S.sug || []).map(x => `- ${x.txt.replace(/\s+/g, ' ')} (${x.quien})`).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copiadas. Pegáselas a Claude.'), () => toast('No se pudo copiar: seleccioná el texto a mano.', 1)); return }
   if (a === 'salir') { preguntar('¿Salir de tu cuenta en este celular?', async () => { await api('/api/salir', {}); NET = { login: true, etag: {} }; G = { v: 2, online: 1, ligas: {}, inicio: 0, adel: 0 }; S.view = null; render() }); return }
   if (a === 'avisos') return activarAvisos();
   if (a === 'adelantarOnline') { Promise.all(paisesMios().map(co => api('/api/prueba/adelantar', { co, ms: M.DAY }))).then(() => sincronizar()); toast('Adelantando…'); return }
