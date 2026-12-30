@@ -4,6 +4,13 @@
 set -euo pipefail
 if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then echo "Faltan los secretos de Cloudflare: no se publica (todo lo demás está bien)."; exit 0; fi
 export WRANGLER_SEND_METRICS=false
+# Limpia espacios, saltos de línea, comillas y un "Bearer " que se haya colado al pegar.
+limpiar() { printf '%s' "$1" | tr -d ' \t\r\n"'"'" | sed 's/^Bearer//I'; }
+export CLOUDFLARE_API_TOKEN="$(limpiar "$CLOUDFLARE_API_TOKEN")"
+export CLOUDFLARE_ACCOUNT_ID="$(limpiar "$CLOUDFLARE_ACCOUNT_ID")"
+echo "Token: ${#CLOUDFLARE_API_TOKEN} caracteres. Account ID: ${#CLOUDFLARE_ACCOUNT_ID} caracteres (tiene que tener 32)."
+if ! [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]]; then echo "El Account ID no tiene el formato correcto (32 letras y números del 0-9 y a-f)."; fi
+if ! [[ "$CLOUDFLARE_API_TOKEN" =~ ^[A-Za-z0-9_-]+$ ]]; then echo "El token tiene caracteres raros: puede que se haya pegado otra cosa."; fi
 W="npx wrangler"
 node tools/armar.js
 $W whoami || true
