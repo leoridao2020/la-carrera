@@ -1,0 +1,31 @@
+name: Publicar en Cloudflare
+# Publica el juego (página + servidor) en Cloudflare cada vez que hay cambios en main.
+# Necesita los secretos CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID. Opcional: MP_ACCESS_TOKEN (Mercado Pago).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: cloudflare
+permissions:
+  contents: read
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Probar el motor
+        run: node tools/prueba.js && node tools/prueba-dt.js && node tools/prueba-jugador.js
+      - name: Publicar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MP_ACCESS_TOKEN: ${{ secrets.MP_ACCESS_TOKEN }}
+          PRECIO_CLUB: ${{ vars.PRECIO_CLUB }}
+          PRECIO_CLUB_SEGUNDA: ${{ vars.PRECIO_CLUB_SEGUNDA }}
+          PRECIO_EDICION: ${{ vars.PRECIO_EDICION }}
+        run: bash tools/publicar.sh

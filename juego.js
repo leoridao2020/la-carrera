@@ -63,7 +63,112 @@ const dur = ms => { if (ms <= 0) return 'ahora'; const s = Math.floor(ms / 1000)
 const conPesos = t => String(t).replace(/(\d{3,})/g, m => fm(+m));
 
 // ===================== partida local =====================
-function guardar() { try { localStorage.setItem(KEY, JSON.stringify(G)) } catch (e) { toast('No se pudo guardar la partida en este navegador.', 1) } }
+// ===================== modo online (servidor en Cloudflare) =====================
+// Si la página la sirve el servidor del juego, se juega online: cuenta con correo y clave, y un mundo compartido.
+// Si no hay servidor (por ejemplo, abriendo el archivo o en una vista previa), se juega en modo local.
+let NET = null; // { uid, email, roles, inicio, beta, prueba, etag: { co: etag } }
+const ONLINE = () => !!(G && G.online);
+async function api(p, body, metodo) {
+  const r = await fetch(p, { method: metodo || (body ? 'POST' : 'GET'), credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  let j = {}; try { j = await r.json() } catch { } if (!r.ok && !j.err) j.err = 'No se pudo conectar con el servidor.'; j._st = r.status; return j;
+}
+async function bajarLiga(co, forzar) {
+  const h = !forzar && NET.etag[co] && G.ligas[co] ? { 'If-None-Match': NET.etag[co] } : {};
+  const r = await fetch('/api/liga/' + co, { credentials: 'same-origin', headers: h }); if (r.status === 304) return false;
+  if (!r.ok) return false; G.ligas[co] = await r.json(); NET.etag[co] = r.headers.get('ETag'); return true;
+}
+const paisesMios = () => [...new Set(['jug', 'dt', 'ay'].filter(k => G[k]).map(k => G[k].pais))];
+async function entrarOnline() {
+  const yo = await api('/api/yo'); if (yo.err) { NET = { login: true, etag: {} }; G = { v: 2, online: 1, ligas: {}, inicio: 0, adel: 0 }; render(); return }
+  NET = { uid: yo.uid, email: yo.email, roles: yo.roles, inicio: yo.inicio, beta: yo.beta, prueba: yo.prueba, etag: {} };
+  G = { v: 2, online: 1, seed: '', inicio: yo.inicio, adel: 0, rol: (G && G.rol) || null, ligas: {} };
+  ['jug', 'dt', 'ay'].forEach(k => { if (yo.roles[k]) G[k] = { uid: yo.uid, pais: yo.roles[k] } });
+  try { const r = localStorage.getItem('lp_rol'); if (r && G[r]) G.rol = r } catch { }
+  await Promise.all(paisesMios().map(co => bajarLiga(co, true)));
+  render(); revisarPagoVuelta();
+}
+// Cada tanto se pide si cambió algo en las ligas (el servidor contesta "sin cambios" casi siempre).
+async function sincronizar() {
+  if (!ONLINE() || !NET || NET.login) return;
+  const cambios = await Promise.all(paisesMios().concat(S.ligaCo && G.ligas[S.ligaCo] ? [S.ligaCo] : []).map(co => bajarLiga(co).catch(() => false)));
+  if (cambios.some(Boolean)) { const escribiendo = S.arrastra || S.modal || (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)); if (!escribiendo) render(); else S.pendRender = 1 }
+}
+// La acción se aplica al toque en el celular (el resultado es el mismo que en el servidor) y se manda al servidor.
+function enviarOnline(rol, a) {
+  const pais = G[rol].pais;
+  api('/api/accion', { rol, a }).then(r => { if (r.err) { toast(conPesos(r.err), 1); bajarLiga(pais, true).then(() => render()) } else bajarLiga(pais).then(c => { if (c) render() }) });
+}
+async function revisarPagoVuelta() {
+  const m = location.hash.match(/^#pago-([a-z0-9]+)$/); if (!m) return; try { history.replaceState(null, '', location.pathname) } catch { }
+  toast('Revisando tu pago…');
+  for (let i = 0; i < 20; i++) { const r = await api('/api/pago?id=' + m[1]); if (r.estado && r.estado !== 'pendiente') { toast(r.estado === 'entregado' ? '✅ ¡Pago aprobado! Ya es tuyo.' : '⚠️ No se pudo entregar la compra. Si pagaste, te devolvemos la plata.', r.estado !== 'entregado'); await Promise.all(paisesMios().map(co => bajarLiga(co, true))); render(); return } await new Promise(z => setTimeout(z, 3000)) }
+  toast('El pago todavía no se acreditó. Cuando Mercado Pago lo apruebe, te llega solo.');
+}
+async function pagarOnline(tipo, a, txtPrueba) {
+  const rol = G.rol === 'ay' ? 'ay' : 'dt';
+  const r = await api('/api/pago', { rol, tipo, a }); if (r.err) return toast(conPesos(r.err), 1);
+  if (r.link) { location.href = r.link; return }
+  toast(r.ok ? txtPrueba : 'No se pudo entregar.', !r.ok); await bajarLiga(G[rol].pais, true); S.edit = null; S.xiSel = null; render();
+}
+function vistaLogin() {
+  const reg = S.registro;
+  return `<div class="wrap" style="padding-block:28px 40px;max-width:520px"><h1>La <span class="acc">Plantilla</span></h1>
+   <p class="mut">Fútbol latinoamericano: sé jugador o DT. Partidos en vivo todos los días a las 22 h.</p>
+   <form class="card grid" style="gap:12px;margin-top:16px" id="flogin">
+    <h2>${reg ? 'Crear cuenta' : 'Entrar'}</h2>
+    <label>Correo<input id="lmail" type="email" autocomplete="email" required></label>
+    <label>Clave<input id="lclave" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" minlength="6" required></label>
+    ${reg ? '<label>Repetí la clave<input id="lclave2" type="password" autocomplete="new-password" minlength="6" required></label>' : ''}
+    <button class="pri" type="submit">${reg ? 'Crear mi cuenta' : 'Entrar'}</button>
+    <button type="button" data-act="cambiarLogin">${reg ? 'Ya tengo cuenta: entrar' : 'No tengo cuenta: crear una'}</button>
+   </form><p class="mut" style="font-size:14px;margin-top:10px">Tu clave se guarda cifrada. Usá una que no uses en otros lados.</p></div>`;
+}
+document.addEventListener('submit', async ev => {
+  if (ev.target.id !== 'flogin') return; ev.preventDefault();
+  const email = $('#lmail').value.trim(), clave = $('#lclave').value;
+  if (S.registro && clave !== $('#lclave2').value) return toast('Las claves no coinciden.', 1);
+  const r = await api(S.registro ? '/api/registro' : '/api/entrar', { email, clave }); if (r.err) return toast(r.err, 1);
+  toast(S.registro ? '¡Cuenta creada!' : '¡Hola de nuevo!'); await entrarOnline();
+});
+// Avisos al celular.
+async function activarAvisos() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast(esIOS() ? 'En iPhone, primero instalá la app (Compartir → Agregar a inicio) y abrila desde el ícono.' : 'Este navegador no permite avisos.', 1);
+    const per = await Notification.requestPermission(); if (per !== 'granted') return toast('No diste permiso para los avisos.', 1);
+    const { clave } = await api('/api/push/clave'); if (!clave) return toast('Los avisos todavía no están activados en el servidor.', 1);
+    const reg = await navigator.serviceWorker.ready, raw = Uint8Array.from(atob(clave.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    const r = await api('/api/push', sub.toJSON()); if (r.err) return toast(r.err, 1); S.avisosOk = 1; toast('¡Listo! Te vamos a avisar de lo importante.'); render();
+  } catch (e) { toast('No se pudieron activar los avisos.', 1) }
+}
+function cardAvisos() {
+  if (!ONLINE()) return '';
+  const ok = S.avisosOk || (typeof Notification !== 'undefined' && Notification.permission === 'granted');
+  return `<div class="card"><h3>🔔 Avisos</h3><p class="mut">Te avisamos al celular si no entrenaste (a las 20 h), si te llega una oferta, cuando arranca tu partido (para los cambios del entretiempo) y otras cosas importantes.</p>${ok ? '<p class="okc">Los avisos están activados en este celular.</p><button class="sm" data-act="avisos">Volver a activarlos</button>' : '<button class="pri" data-act="avisos">Activar avisos</button>'}</div>`;
+}
+// Chat del vestuario.
+async function traerChat() {
+  if (!ONLINE() || S.view !== 'vest') return; const rol = rol0();
+  const r = await api(`/api/chat?rol=${rol}&desde=${S.chat && S.chat.rol === rol ? S.chat.ult : 0}`); if (r.err) { S.chatErr = r.err; return render() }
+  if (!S.chat || S.chat.rol !== rol || S.chat.sala !== r.sala) S.chat = { rol, sala: r.sala, msgs: [], ult: 0 };
+  if (r.msgs.length) { S.chat.msgs = S.chat.msgs.concat(r.msgs).slice(-150); S.chat.ult = r.msgs[r.msgs.length - 1].id; const ab = document.activeElement && document.activeElement.id === 'chtxt'; render(); if (ab) { const i = $('#chtxt'); if (i) i.focus() } const box = $('#chbox'); if (box) box.scrollTop = box.scrollHeight }
+}
+const rol0 = () => rol();
+function vistaChat(Lg) {
+  if (!ONLINE()) return '<div class="card"><h3>💬 Vestuario</h3><p class="mut">El chat del vestuario funciona cuando el juego está online: ahí hablás con las personas de tu club y con el cuerpo técnico.</p></div>';
+  const ch = S.chat && S.chat.rol === rol() ? S.chat : { msgs: [] };
+  const c = rol() === 'jug' ? Lg.clubs[Lg.pl[yo().pid].c] : miClubDT();
+  if (!c) return '<div class="card"><p class="mut">Cuando tengas club, acá vas a poder hablar con tu vestuario.</p></div>';
+  return `<div class="card"><h3>💬 Vestuario de ${esc(c.n)}</h3><p class="mut" style="font-size:14px">Lo ven las personas del plantel, el DT y sus ayudantes. Buena onda, siempre.</p>
+   <div id="chbox" class="chat">${ch.msgs.map(m => `<div class="msg ${m.uid === NET.uid ? 'mio' : ''}"><b>${esc(m.nombre)}</b><span>${esc(m.txt)}</span><small>${new Date(m.ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('') || '<p class="mut">Todavía no hay mensajes. ¡Arrancá vos!</p>'}</div>
+   <form id="fchat" class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="chtxt" maxlength="300" placeholder="Escribí un mensaje…" autocomplete="off" style="flex:1"><button class="pri" type="submit">Mandar</button></form>${S.chatErr ? `<p class="badc">${esc(S.chatErr)}</p>` : ''}</div>`;
+}
+document.addEventListener('submit', async ev => {
+  if (ev.target.id !== 'fchat') return; ev.preventDefault(); const i = $('#chtxt'), txt = i.value.trim(); if (!txt) return;
+  i.value = ''; const r = await api('/api/chat', { rol: rol(), txt }); if (r.err) toast(r.err, 1); traerChat();
+});
+
+function guardar() { if (G && G.online) return; try { localStorage.setItem(KEY, JSON.stringify(G)) } catch (e) { toast('No se pudo guardar la partida en este navegador.', 1) } }
 function cargar() { try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); if (x && x.v === 2 && x.ligas) return x } catch { } return null }
 function nuevoMundo() {
   const seed = 'local-' + Date.now().toString(36);
@@ -108,7 +213,7 @@ const algunaLiga = () => Object.values(G.ligas)[0];
 const copaHora = () => horaFecha(algunaLiga().total + 1) - M.COPA_ANTES;
 function jugarCopas(t, vel) { Object.values(G.ligas).forEach(Lg => { if (!M.copaToca(Lg)) return; botsJuegan(Lg); M.jugarCopa(Lg, t, vel) }) }
 function ponerAlDia() {
-  if (!G) return 0; const now = Date.now(), A = algunaLiga(); let n = 0;
+  if (!G || G.online) return 0; const now = Date.now(), A = algunaLiga(); let n = 0;
   if (A.medio && now >= (A.ult.t2 || 0)) { cerrarTiempos(); n++ }
   if (!A.medio && M.copaToca(A) && now >= copaHora()) { jugarCopas(copaHora(), VEL); n++ }
   const deb = M.debidas(G.inicio, now) + G.adel;
@@ -211,17 +316,19 @@ const golesHasta = (m, min) => { const g = [0, 0]; m.ev.forEach(e => { if (e[1] 
 
 // ===================== marco de la página =====================
 const TABS = {
-  jug: [['inicio', 'Mi jugador'], ['vivo', 'Partido'], ['club', 'Mi club'], ['liga', 'Liga'], ['tienda', 'Tienda'], ['carrera', 'Carrera'], ['ajustes', '⚙️']],
-  ay: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']],
-  dt: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']]
+  jug: [['inicio', 'Mi jugador'], ['vivo', 'Partido'], ['club', 'Mi club'], ['vest', '💬'], ['liga', 'Liga'], ['tienda', 'Tienda'], ['carrera', 'Carrera'], ['ajustes', '⚙️']],
+  ay: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['vest', '💬'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']],
+  dt: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['vest', '💬'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']]
 };
 function render() {
   const app = $('#app');
+  if (ONLINE() && NET && NET.login) { app.innerHTML = vistaLogin(); drawToast(); return }
+  if (ONLINE() && paisesMios().some(co => !G.ligas[co])) { app.innerHTML = '<div class="wrap" style="padding-block:40px"><h1>La Plantilla</h1><p class="mut">Cargando…</p></div>'; return }
   if (!tieneRol() || S.crear) { app.innerHTML = vistaCrear(); drawToast(); return }
   ponerAlDia();
   const r = rol(), Lg = L(), live = enVivo(Lg) || faseCopa(Lg), tabs = TABS[r];
   if (!tabs.some(t => t[0] === S.view)) S.view = tabs[0][0];
-  const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
+  const V = { inicio: vistaInicio, vivo: vistaVivo, club: vistaClub, liga: vistaLiga, tienda: vistaTienda, carrera: vistaCarrera, vest: vistaChat, ajustes: vistaAjustes, dtclub: vistaDTClub, equipo: vistaEquipo, mercado: vistaMercado, dtcarrera: vistaDTCarrera }[S.view];
   const cDT = r !== 'jug' ? miClubDT() : null, plata = r !== 'jug' ? (cDT ? cDT.caja : null) : yo().plata, h = yo();
   if (!S.guia && !guiaVista(r)) setTimeout(() => { if (!S.guia && !guiaVista(rol())) abrirGuia(rol()) }, 300);
   app.innerHTML = `<header class="top"><div class="wrap in"><span class="logo">La <b>Plantilla</b></span><span class="chip a">Modo local</span>
@@ -233,7 +340,7 @@ function render() {
 }
 
 // ===================== crear jugador o DT =====================
-function buscarInvitacion(code) { if (!G) return null; for (const Lg of Object.values(G.ligas)) { const c = Lg.clubs.find(x => x.dt && x.inv && x.inv.code === code && x.inv.hasta >= Lg.total); if (c) return { Lg, c } } return null }
+function buscarInvitacion(code) { if (!G) return null; for (const Lg of Object.values(G.ligas || {})) { const c = Lg.clubs.find(x => x.dt && x.inv && x.inv.code === code && x.inv.hasta >= Lg.total); if (c) return { Lg, c } } return null }
 function nuevoCrear(papel) {
   const otro = papel === 'dt' ? G && G.jug : G && G.dt, pais = M.PAISES.find(p => !otro || p.id !== otro.pais).id;
   return { papel, pos: 'DEL', look: { piel: 1, pelo: 0, cpelo: 0, barba: 0 }, extra: {}, pais, nombre: '', uid: (papel === 'dt' ? 'dt-' : papel === 'ay' ? 'ay-' : 'yo-') + Date.now().toString(36) };
@@ -519,6 +626,7 @@ function vistaCopa(Lg, miC) {
 }
 function vistaLiga(Lg0) {
   const miPais = (rol() === 'jug' ? G.jug : st()).pais, co = S.ligaCo || miPais, Lg = G.ligas[co];
+  if (!Lg) { if (ONLINE()) bajarLiga(co, true).then(() => render()); return '<p class="mut">Cargando la liga…</p>' }
   const miC = rol() === 'jug' ? Lg0.pl[yo().pid].c : (miClubDT() ? miClubDT().id : -1);
   const dv = S.ligaDv ?? (co === miPais && miC >= 0 ? Lg0.clubs[miC].dv : 0);
   const live = enVivo(Lg), tb = M.tabla(Lg, dv, live ? Lg.ult.k : 0);
@@ -603,7 +711,7 @@ function vistaComprar(Lg, D, actual) {
    ${lista.map(({ c, avg }) => `<tr><td>${clubTxt(Lg, c.id)}</td><td class="n">${dec(avg)}</td><td class="n">${fm(M.planilla(Lg, c))}</td><td class="n">${M.humanosEn(Lg, c.id)}</td><td><button class="sm pri" data-act="comprarClub" data-cid="${c.id}">Comprar · US$ ${precio}</button></td></tr>`).join('') || '<tr><td class="mut">No hay clubes sin dueño en esta división.</td></tr>'}</table></div></div>`;
 }
 function vistaAyudantes(Lg, c) {
-  const ays = (c.ay || []).map(u => Lg.dts[u]).filter(Boolean), link = c.inv && c.inv.hasta >= Lg.total ? location.href.split('#')[0] + '#ayudante-' + c.inv.code : null;
+  const ays = (c.ay || []).map(u => Lg.dts[u]).filter(Boolean), link = c.inv && c.inv.hasta >= Lg.total ? location.href.split('#')[0] + '#ayudante-' + Lg.co + '-' + c.inv.code : null;
   return `<div class="card" style="margin-top:16px"><h3>🧢 Ayudantes de campo</h3><p class="mut">Pueden elegir la formación, los titulares y la táctica, y manejar el mercado. Solo se entra con tu invitación (un link para cada persona). Máximo ${M.MAX_AY}.</p>
    ${ays.map(A => `<div class="it"><div>${avatar(A.look, c.c1, c.c2, 0, 36, 0, true)} <b>${esc(A.nombre)}</b> <span class="mut">${A.ult >= Lg.total ? '· entró hoy' : ''}</span></div><button class="sm no" data-act="quitarAyudante" data-uid="${esc(A.uid)}">Sacar</button></div>`).join('') || '<p class="mut">Todavía no tenés ayudantes.</p>'}
    ${link ? `<div class="row" style="margin-top:10px"><input id="invlink" readonly value="${esc(link)}" style="flex:1;min-width:220px" aria-label="Link de invitación"><button class="sm pri" data-act="copiarLink">Copiar</button></div><p class="mut" style="font-size:14px;margin-top:6px">Mandáselo por WhatsApp a quien quieras. Sirve para una sola persona y vence en 7 días. En el modo de prueba solo funciona en este mismo navegador.</p>`
@@ -719,6 +827,7 @@ function vistaDTCarrera(Lg) {
 
 function vistaAjustes(Lg) {
   const bots = Object.values(Lg.hum).filter(x => x.bot).length;
+  if (ONLINE()) return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}${cardAvisos()}</div><div class="grid g2"><div class="card"><h3>Tu cuenta</h3><p class="mut">${esc(NET.email)}</p>${!G.dt ? '<p class="mut">También podés ser DT (en otro país).</p><button data-act="sumarPapel" data-papel="dt">Crear también un DT</button>' : ''}${!G.jug ? '<p class="mut">También podés ser jugador (en otro país).</p><button data-act="sumarPapel" data-papel="jug">Crear también un jugador</button>' : ''}<div class="row" style="margin-top:12px"><button data-act="verGuia">Ver la guía otra vez</button><button class="no" data-act="salir">Salir de la cuenta</button></div></div>${NET.prueba ? '<div class="card"><h3>Modo prueba del servidor</h3><p class="mut">Adelanta el reloj de tus países un día.</p><button data-act="adelantarOnline">Adelantar un día</button></div>' : ''}</div>`;
   return `<div class="grid g2" style="margin-bottom:16px">${cardInstalar()}</div><div class="grid g2"><div class="card"><h3>Modo prueba</h3>
    <p class="mut">En el juego de verdad hay una fecha por día a las 22:00 (Argentina). Para probar, podés adelantar fechas. En la fecha adelantada cada tiempo dura 18 segundos y el entretiempo 5 minutos (para hacer cambios con calma; si terminás antes, hay un botón para arrancar el segundo tiempo). Si no hiciste tu actividad del día, tu jugador entrena solo lo que tiene más bajo.</p>
    <div class="row"><button class="pri" data-act="adelantar" data-n="1">Jugar la próxima fecha ahora</button><button data-act="adelantar" data-n="5">Jugar 5 fechas</button><button data-act="adelantar" data-n="19">Jugar media temporada</button></div>
@@ -734,8 +843,8 @@ function vistaAjustes(Lg) {
 }
 
 // ===================== acciones =====================
-function hacer(a) { const r = M.accion(LJ(), G.jug.uid, a); if (r.err) toast(conPesos(r.err), 1); else { toast(conPesos(r.msg)); guardar() } render() }
-function hacerDT(a) { const r = M.accionDT(LD(), st().uid, a); if (r.err) toast(conPesos(r.err), 1); else { toast(conPesos(r.msg)); guardar() } render(); return r }
+function hacer(a) { const r = M.accion(LJ(), G.jug.uid, a); if (r.err) toast(conPesos(r.err), 1); else { toast(conPesos(r.msg)); guardar(); if (ONLINE()) enviarOnline('jug', a) } render() }
+function hacerDT(a) { const r = M.accionDT(LD(), st().uid, a); if (r.err) toast(conPesos(r.err), 1); else { toast(conPesos(r.msg)); guardar(); if (ONLINE()) enviarOnline(G.rol === 'ay' ? 'ay' : 'dt', a) } render(); return r }
 function autoActividad() { // en las fechas adelantadas, tu jugador hace su actividad solo si no la hiciste, y tu DT "entra"
   if (G.jug) {
     const Lg = LJ(), h = yo(), p = Lg.pl[h.pid];
@@ -758,8 +867,16 @@ function adelantar(n) {
   guardar(); S.view = 'vivo'; S.xiSel = null; toast(n === 1 ? '¡Arrancó la fecha!' : `Se jugaron ${n} fechas. Mirá la última en vivo.`); render();
 }
 function leerCrear() { const n = $('#cnom'), p = $('#cpais'), d = $('#cdor'); if (n) S.crear.nombre = n.value; if (p) S.crear.pais = p.value; if (d) S.crear.dorsal = Math.max(1, Math.min(99, +d.value || 1)) }
+async function crearOnline(c) {
+  const datos = c.papel === 'jug' ? { nombre: c.nombre, pos: c.pos, extra: c.extra, look: c.look, club: c.club } : c.papel === 'ay' ? { code: c.code, nombre: c.nombre, look: c.look } : { nombre: c.nombre, look: c.look };
+  const r = await api('/api/crear', { papel: c.papel, pais: c.pais, datos }); if (r.err) return toast(r.err, 1);
+  NET.roles[c.papel] = c.pais; G[c.papel] = { uid: NET.uid, pais: c.pais }; G.rol = c.papel; await bajarLiga(c.pais, true);
+  S.view = c.papel === 'jug' ? 'inicio' : 'dtclub'; S.crear = null; if (c.papel === 'ay') try { history.replaceState(null, '', location.pathname) } catch { }
+  toast(c.papel === 'jug' ? '¡Firmaste! Acordate de entrenar todos los días.' : c.papel === 'ay' ? '¡Listo! Ya sos ayudante de campo.' : '¡Listo! Ahora elegí qué club comprar.'); render();
+}
 function crear() {
   leerCrear(); const c = S.crear;
+  if (ONLINE()) return crearOnline(c);
   if (!G) G = nuevoMundo();
   const otro = c.papel === 'dt' ? G.jug : c.papel === 'jug' ? G.dt : null; if (otro && otro.pais === c.pais) { toast('Tenés que elegir otro país.', 1); return }
   const uid = c.uid || (({ dt: 'dt-', ay: 'ay-' }[c.papel] || 'yo-') + Date.now().toString(36)), Lg = G.ligas[c.pais];
@@ -807,7 +924,7 @@ document.addEventListener('click', ev => {
   const m = ev.target.closest('[data-modal]');
   if (m) { const f = S.modal && S.modal.si; S.modal = null; drawModal(); if (m.dataset.modal === 'si' && f) f(); return }
   const b = ev.target.closest('button'); if (!b) return;
-  if (b.dataset.rol) { G.rol = b.dataset.rol; S.view = b.dataset.go || null; S.ligaCo = null; S.ligaDv = null; guardar(); render(); return }
+  if (b.dataset.rol) { G.rol = b.dataset.rol; try { localStorage.setItem('lp_rol', G.rol) } catch { } S.view = b.dataset.go || null; S.ligaCo = null; S.ligaDv = null; guardar(); render(); return }
   if (b.dataset.go) { S.view = b.dataset.go; S.ligaCo = null; S.ligaDv = null; S.xiSel = null; S.edit = null; render(); window.scrollTo(0, 0); return }
   if (b.dataset.papel && !b.dataset.act) { S.crear = nuevoCrear(b.dataset.papel); render(); return }
   if (b.dataset.cpos) { leerCrear(); S.crear.pos = b.dataset.cpos; render(); return }
@@ -824,6 +941,10 @@ document.addEventListener('click', ev => {
   if (b.dataset.ed) { leerEdit(); const k = b.dataset.ed, v = +b.dataset.v; if (k === 'cam') S.edit.cam = v; else S.edit.esc[k] = v; render(); return }
   const a = b.dataset.act; if (!a) return;
   if (a === 'crear') return crear();
+  if (a === 'cambiarLogin') { S.registro = !S.registro; render(); return }
+  if (a === 'salir') { preguntar('¿Salir de tu cuenta en este celular?', async () => { await api('/api/salir', {}); NET = { login: true, etag: {} }; G = { v: 2, online: 1, ligas: {}, inicio: 0, adel: 0 }; S.view = null; render() }); return }
+  if (a === 'avisos') return activarAvisos();
+  if (a === 'adelantarOnline') { Promise.all(paisesMios().map(co => api('/api/prueba/adelantar', { co, ms: M.DAY }))).then(() => sincronizar()); toast('Adelantando…'); return }
   if (a === 'verGuia') return abrirGuia(rol());
   if (a === 'instalar') { const e = S.instalar; if (e) { e.prompt(); e.userChoice.finally(() => { S.instalar = null; render() }) } return }
   if (a === 'verOfertas') {
@@ -831,7 +952,7 @@ document.addEventListener('click', ev => {
     if (String(c.nombre || '').trim().length < 3) return toast('Poné un nombre de al menos 3 letras.', 1);
     const otro = G && G.dt; if (otro && otro.pais === c.pais) return toast('Tenés que elegir otro país.', 1);
     const tot = Object.values(c.extra || {}).reduce((x, y) => x + y, 0);
-    const seguir = () => { if (!G) G = nuevoMundo(); c.paso = 'ofertas'; render(); window.scrollTo(0, 0) };
+    const seguir = async () => { if (ONLINE()) { c.uid = NET.uid; if (!G.ligas[c.pais]) { toast('Cargando…'); await bajarLiga(c.pais, true) } } else if (!G) G = nuevoMundo(); c.paso = 'ofertas'; render(); window.scrollTo(0, 0) };
     if (tot < M.PUNTOS_INICIO) return preguntar(`Todavía te ${M.PUNTOS_INICIO - tot === 1 ? 'queda 1 punto' : `quedan ${M.PUNTOS_INICIO - tot} puntos`} para repartir. ¿Seguís igual?`, seguir);
     return seguir();
   }
@@ -848,6 +969,7 @@ document.addEventListener('click', ev => {
   if (a === 'aceptar') { const id = b.dataset.id; preguntar('¿Seguro que querés aceptar esta oferta? Te vas de tu club.', () => hacer({ t: 'aceptar', id })); return }
   if (a === 'rechazar') return hacer({ t: 'rechazar', id: b.dataset.id });
   if (a === 'irme') { preguntar('¿Te vas gratis a otro club de tu división?', () => hacer({ t: 'irme' })); return }
+  if (a === 'comprarClub' && ONLINE()) { const c = LD().clubs[+b.dataset.cid], act = miClubDT(); preguntar(NET.beta ? `Comprar ${c.n}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nDurante la prueba del juego no se cobra nada.` : `Comprar ${c.n} por US$ ${M.PRECIO_USD[c.dv]}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nTe llevamos a Mercado Pago para pagar.`, () => pagarOnline('club', { cid: c.id }, `¡Compraste ${c.n}!`)); return }
   if (a === 'comprarClub') { const c = LD().clubs[+b.dataset.cid], act = miClubDT(); preguntar(`Pago de prueba: comprar ${c.n} por US$ ${M.PRECIO_USD[c.dv]}.${act ? ` Vas a dejar ${act.n}.` : ''}\n\nEn el modo local no se cobra nada. Online, acá se abre Mercado Pago.`, () => { S.edit = null; S.xiSel = null; hacerDT({ t: 'comprarClub', cid: c.id, pago: 'prueba-' + Date.now().toString(36) }) }); return }
   if (a === 'dejarClub') { preguntar('¿Seguro que querés dejar tu club? No se devuelve lo que pagaste.', () => { S.edit = null; hacerDT({ t: 'dejarClub' }) }); return }
   if (a === 'obra') return hacerDT({ t: 'obra', k: b.dataset.k });
@@ -855,6 +977,7 @@ document.addEventListener('click', ev => {
     leerEdit(); const e = S.edit, c = miClubDT(); const q = { sh: e.sh, c1: e.c1, c2: e.c2, cam: e.cam, esc: e.esc }; if (e.n !== c.n) q.n = e.n;
     const ir = () => { const r = hacerDT({ t: 'editar', ...q }); if (r.ok) { S.edit = null; render() } };
     if (a === 'guardarClub') return ir();
+    if (ONLINE()) return preguntar(NET.beta ? 'Editar el club (con diseños premium).\n\nDurante la prueba del juego no se cobra nada.' : `Editar el club por US$ ${M.PRECIO_EDIT_USD} (incluye los diseños premium).\n\nTe llevamos a Mercado Pago para pagar.`, () => pagarOnline('edicion', q, 'Guardaste los cambios del club.'));
     preguntar(`Pago de prueba: editar el club por US$ ${M.PRECIO_EDIT_USD} (incluye los diseños premium).\n\nEn el modo local no se cobra nada. Online, acá se abre Mercado Pago.`, () => { q.pago = 'edit-' + Date.now().toString(36); ir() }); return;
   }
   if (a === 'descartarClub') { S.edit = null; render(); return }
@@ -895,8 +1018,19 @@ document.addEventListener('change', ev => {
 document.addEventListener('input', ev => { const t = ev.target; if (t.id === 'cnom') S.crear.nombre = t.value; if (t.id === 'edn' || t.id === 'edsh') leerEdit() });
 
 // ===================== reloj =====================
+let tSync = 0;
+// Para gastar lo mínimo: cada 60 s sin partido, cada 15 s con partido en vivo o a punto de empezar, y nada con la app cerrada.
 setInterval(() => {
-  if (!tieneRol() || S.crear) return;
+  if (!ONLINE() || document.hidden) return;
+  const Lg = tieneRol() && paisesMios().length && G.ligas[paisesMios()[0]], cerca = Lg && Math.abs(horaFecha(Lg.total + 1) - Date.now()) < 5 * 60000;
+  const vivo = Lg && (enVivo(Lg) || faseCopa(Lg) || Lg.medio || cerca);
+  if (Date.now() - tSync > (vivo ? 15000 : 60000)) { tSync = Date.now(); sincronizar() }
+  if (S.view === 'vest' && Date.now() - (S.tChat || 0) > 6000) { S.tChat = Date.now(); traerChat() }
+}, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ONLINE()) { tSync = Date.now(); sincronizar() } });
+setInterval(() => {
+  if (!tieneRol() || S.crear || (ONLINE() && paisesMios().some(co => !G.ligas[co]))) return;
+  if (S.pendRender && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) { S.pendRender = 0; render() }
   const n = ponerAlDia(); if (n) { S.xiSel = null; render(); return }
   const Lg = L(), live = enVivo(Lg), escribiendo = S.arrastra || (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName));
   if (!escribiendo && S.view === 'vivo' && (live || S.wasLive)) render();
@@ -907,8 +1041,14 @@ setInterval(() => {
 
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.modal) { S.modal = null; drawModal() } });
 G = cargar();
-const mInv = location.hash.match(/^#ayudante-([a-z0-9]+)$/); if (mInv) { S.crear = nuevoCrear('ay'); S.crear.code = mInv[1] }
-addEventListener('hashchange', () => { const m = location.hash.match(/^#ayudante-([a-z0-9]+)$/); if (m) { S.crear = nuevoCrear('ay'); S.crear.code = m[1]; render() } });
+// Links de invitación de ayudante: #ayudante-<país>-<código>.
+async function leerInvitacion() { const m = location.hash.match(/^#ayudante-(?:([a-z]{2})-)?([a-z0-9]+)$/); if (!m) return; S.crear = nuevoCrear('ay'); S.crear.code = m[2]; S.crear.invPais = m[1]; if (ONLINE() && m[1] && !G.ligas[m[1]]) await bajarLiga(m[1], true); render() }
+addEventListener('hashchange', leerInvitacion);
 try { if (localStorage.getItem('lacarrera_local_v1') && !G) { localStorage.removeItem('lacarrera_local_v1'); S.aviso = 1 } } catch { }
-render(); if (S.aviso) toast('Hubo cambios grandes en el juego: la partida de prueba anterior se borró.'); window.__lc = 1;
+(async () => {
+  let srv = null; if (location.protocol !== 'file:') try { const r = await fetch('/api/hora', { credentials: 'same-origin' }); if (r.ok) srv = await r.json() } catch { }
+  if (srv && srv.inicio) { await entrarOnline(); await leerInvitacion() }
+  else { await leerInvitacion(); render(); if (S.aviso) toast('Hubo cambios grandes en el juego: la partida de prueba anterior se borró.') }
+  window.__lc = 1;
+})();
 })();

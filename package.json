@@ -1,0 +1,13 @@
+{
+  "name": "la-plantilla",
+  "private": true,
+  "description": "La Plantilla: juego de fútbol. Servidor en Cloudflare (Worker + Durable Objects + D1).",
+  "scripts": {
+    "armar": "node tools/armar.js",
+    "local": "node tools/armar.js && wrangler dev --local",
+    "deploy": "node tools/armar.js && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

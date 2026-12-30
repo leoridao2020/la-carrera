@@ -899,9 +899,10 @@ function seleccion(L) {
   });
   return { xi, nivel: r2(xi.reduce((s, i) => s + nivelEf(L, L.pl[i]), 0) / xi.length) };
 }
-function copaSelecciones(ligas, temp) {
-  const r = rng(ligas[0].seed, 'copa', temp), eq = ligas.map(L => ({ L, ...seleccion(L) })).sort((a, b) => b.nivel - a.nivel || (a.L.co < b.L.co ? -1 : 1));
-  let ronda = eq.slice(0, 8), log = [], fase = ['Cuartos de final', 'Semifinal', 'Final'], f = 0;
+// Online cada país vive aparte: se calcula con un resumen de cada selección (co, xi, nivel) y después se aplica en cada liga.
+function copaSeleccionesCalc(eqs, seed, temp) {
+  const r = rng(seed, 'copa', temp), orden = eqs.slice().sort((a, b) => b.nivel - a.nivel || (a.co < b.co ? -1 : 1));
+  let ronda = orden.slice(0, 8), log = [], fase = ['Cuartos de final', 'Semifinal', 'Final'], f = 0;
   ronda = [ronda[0], ronda[7], ronda[3], ronda[4], ronda[1], ronda[6], ronda[2], ronda[5]].filter(Boolean);
   while (ronda.length > 1) {
     const sig = [];
@@ -909,20 +910,24 @@ function copaSelecciones(ligas, temp) {
       const A = ronda[i], B = ronda[i + 1]; if (!B) { sig.push(A); continue }
       const ga = Math.min(6, pois(1.25 * Math.exp((A.nivel - B.nivel) / 10), r)), gb = Math.min(6, pois(1.25 * Math.exp((B.nivel - A.nivel) / 10), r));
       const gana = ga > gb ? A : gb > ga ? B : (r() < .5 + (A.nivel - B.nivel) / 40 ? A : B);
-      log.push({ fase: fase[f] || 'Ronda', a: A.L.co, b: B.L.co, ga, gb, pen: ga === gb ? gana.L.co : null }); sig.push(gana);
+      log.push({ fase: fase[f] || 'Ronda', a: A.co, b: B.co, ga, gb, pen: ga === gb ? gana.co : null }); sig.push(gana);
     }
     ronda = sig; f++;
   }
-  const camp = ronda[0];
-  ligas.forEach(L => {
-    const yo = eq.find(x => x.L === L), clasif = eq.indexOf(yo) < 8;
-    L.selec = { temp, xi: yo.xi, nivel: yo.nivel, clasif, log, campeon: camp.L.co };
-    noticia(L, `🌎 Copa de Selecciones (temporada ${temp}): campeón ${PX[camp.L.co].n}.${clasif ? '' : ` ${PX[L.co].n} no clasificó.`}`);
-    yo.xi.forEach(i => { const p = L.pl[i]; if (!p.h) return; const h = L.hum[p.h]; h.convoc = (h.convoc || 0) + 1;
-      h.hist.push({ n: L.total, temp, t: `🌎 Convocado a la selección de ${PX[L.co].n}.` }); noticia(L, `🌎 ¡Te convocaron a la selección de ${PX[L.co].n} para la Copa de Selecciones!`, h.uid);
-      if (camp.L === L) { h.tit++; h.hist.push({ n: L.total, temp, t: `🏆 Campeón de la Copa de Selecciones con ${PX[L.co].n}.` }) } });
-  });
-  return { campeon: camp.L.co, log };
+  return { temp, campeon: ronda[0].co, log, clasif: orden.slice(0, 8).map(x => x.co) };
+}
+function aplicarCopaSel(L, res, xi, nivel) {
+  const temp = res.temp, clasif = res.clasif.includes(L.co), camp = res.campeon === L.co;
+  L.selec = { temp, xi, nivel, clasif, log: res.log, campeon: res.campeon };
+  noticia(L, `🌎 Copa de Selecciones (temporada ${temp}): campeón ${PX[res.campeon].n}.${clasif ? '' : ` ${PX[L.co].n} no clasificó.`}`);
+  xi.forEach(i => { const p = L.pl[i]; if (!p.h) return; const h = L.hum[p.h]; h.convoc = (h.convoc || 0) + 1;
+    h.hist.push({ n: L.total, temp, t: `🌎 Convocado a la selección de ${PX[L.co].n}.` }); noticia(L, `🌎 ¡Te convocaron a la selección de ${PX[L.co].n} para la Copa de Selecciones!`, h.uid);
+    if (camp) { h.tit++; h.hist.push({ n: L.total, temp, t: `🏆 Campeón de la Copa de Selecciones con ${PX[L.co].n}.` }) } });
+}
+function copaSelecciones(ligas, temp) {
+  const eqs = ligas.map(L => ({ co: L.co, ...seleccion(L) })), res = copaSeleccionesCalc(eqs, ligas[0].seed, temp);
+  ligas.forEach(L => { const e = eqs.find(x => x.co === L.co); aplicarCopaSel(L, res, e.xi, e.nivel) });
+  return res;
 }
 
 // ===================== fin de temporada =====================
@@ -967,7 +972,7 @@ const debidas = (inicio, ms) => ms < inicio ? 0 : Math.floor((ms - inicio) / DAY
 
 const API = {
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
-  rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
+  rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
   TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, CAM_PREM, FORMA_PREM, SIM_PREM, PRECIO_EDIT_USD, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
   FORMS, MAX_AY, FUERA, asignar, nivelEn, formDe, staff, nivelLibreMax, crearAyudante, crearDT, accionDT, precioObra, valorJug, salAI, planilla, mercadoAbierto, clausula, contratoVigente, nombreValido, dtActivo

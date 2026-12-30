@@ -9,7 +9,7 @@ Hay **una fecha por día a las 22:00 de Argentina**, con partidos en vivo.
 
 Es un juego hermano de [La Comisión](https://github.com/leoridao2020/la-comision), pero separado: tiene su propio repositorio, su propio proyecto de Firebase y su propio sitio.
 
-> **Estado:** versión jugable en **modo local** (sin servidor). Todo se guarda en el navegador de cada uno. Todavía no hay modo online.
+> **Estado:** se juega **online** cuando la página la sirve el servidor en Cloudflare (cuentas con correo y clave, mundo compartido, chat y avisos). Si se abre sin servidor (el archivo suelto o una vista previa), funciona en **modo local** para probar.
 
 ## Cómo probarlo
 
@@ -65,14 +65,34 @@ En ⚙️ (modo prueba) podés jugar fechas sin esperar a las 22:00, sumar "juga
 | `juego.js` | Las pantallas y el modo local. |
 | `motor.js` | El motor: crea las ligas, aplica las acciones, juega las fechas. Es determinista y funciona igual en el navegador y en Node. |
 | `tools/prueba.js` | Prueba del motor: juega dos temporadas con 30 personas simuladas (`node tools/prueba.js`). |
+| `worker/` | El servidor en Cloudflare. |
+| `tools/consumo.js` | Simulación del consumo en Cloudflare. |
+| `tools/publicar.sh` | Lo que corre el robot para publicar. |
 | `tools/prueba-dt.js` | Prueba de los DTs: compra, nombre, fichajes, cláusula, banco, caja y temporada (`node tools/prueba-dt.js`). |
 
-## Cómo va a funcionar online (plan para cuidar las lecturas)
+## Online en Cloudflare
 
-El objetivo es **menos de 50.000 lecturas de Firestore por día**.
+| Parte | Qué hace |
+|---|---|
+| **Worker** (`worker/index.js`) | Sirve la página y la API: cuentas, ligas, acciones, pagos, chat y avisos. |
+| **Durable Object por país** (`worker/liga.js`) | Guarda la liga de ese país, aplica al instante lo que hace cada persona y juega sola la copa (19 h), la liga (22 h) y el segundo tiempo (10 minutos después). |
+| **D1** (`migrations/`) | Cuentas (la clave se guarda cifrada), roles, chat del vestuario, avisos y pagos. |
+| **Cron** | A las 20 h avisa a quien no entrenó; a la madrugada juega la Copa de Selecciones cuando terminó la temporada. |
 
-- Cada país es **un solo documento "foto"** (unos 200 KB) con sus clubes, jugadores, tablas y la última fecha.
-- Cada persona lee **2 documentos**: la foto de su país y su propio documento de acciones. Son unas 5 a 10 lecturas por persona por día.
-- Entrenar, descansar, comprar o, si sos DT, armar el equipo y ofertar **escribe solo en tu propio documento**. El juego te muestra el resultado al instante porque el cálculo es el mismo que va a hacer el robot.
-- A las 22:00 un **robot de GitHub Actions** lee las fotos y las acciones del día, juega la fecha con `motor.js` y publica las fotos nuevas.
-- El partido en vivo se calcula en el teléfono de cada uno a partir de la foto, así que no gasta lecturas.
+- **Pagos con Mercado Pago**, como en La Comisión: el servidor crea el link de pago, Mercado Pago avisa cuando se aprueba y el club (o la edición) se entrega al instante. Si ya no se puede entregar (por ejemplo, otro compró ese club), devuelve la plata sola. Sin el token de Mercado Pago, funciona en **modo prueba** (no cobra).
+- **Avisos al celular**: el servidor manda un "toque" y el celular pregunta cuál es el aviso. En iPhone funcionan con la app instalada.
+- **Consumo**: `node tools/consumo.js` simula cuánto se usa según la cantidad de gente. La liga tiene una caché de 30 segundos en Cloudflare, el celular pregunta cada 60 segundos (15 durante el partido) y no pregunta nada con la app cerrada. Con 2.000 personas activas por día entra en el plan de US$ 5.
+
+### Probarlo en la compu
+```
+npm install
+npx wrangler d1 migrations apply la-plantilla --local
+npm run local
+```
+y entrar a `http://localhost:8787`. Hace falta un archivo `.dev.vars` con `SECRETO="algo"` (y `PRUEBA="1"` para poder adelantar el reloj).
+
+### Publicarlo (lo hace el robot de GitHub)
+El robot "Publicar en Cloudflare" (`.github/workflows/cloudflare.yml`) corre las pruebas y publica cada vez que hay cambios en `main`. Crea solo la base de datos y los secretos que falten. Necesita en GitHub (Settings → Secrets and variables → Actions):
+- `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` (obligatorios).
+- `MP_ACCESS_TOKEN` (opcional): el token de Mercado Pago. Con él, los pagos se cobran de verdad.
+- Variables opcionales con los precios en pesos: `PRECIO_CLUB` (Tercera y Cuarta), `PRECIO_CLUB_SEGUNDA` y `PRECIO_EDICION`.

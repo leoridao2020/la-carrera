@@ -1,0 +1,182 @@
+// La Plantilla · servidor (Cloudflare Worker). Sirve la página (carpeta publico/) y la API del juego en /api/.
+import M from '../motor.js';
+import { hashClave, crearToken, leerToken, cookie, nuevoUid } from './auth.js';
+import { avisar } from './push.js';
+export { Liga } from './liga.js';
+
+const J = (o, st = 200, h = {}) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h } });
+const err = (m, st = 400) => J({ err: m }, st);
+const PAISES = new Set(M.PAISES.map(p => p.id));
+const ROLES = ['jug', 'dt', 'ay'];
+
+// Configuración general (fecha de arranque del mundo y semilla), guardada en D1 la primera vez.
+let CFG = null;
+async function config(env) {
+  if (CFG) return CFG;
+  const leer = async () => Object.fromEntries((await env.DB.prepare('SELECT k, v FROM config').all()).results.map(r => [r.k, r.v]));
+  let c = await leer();
+  if (!c.inicio || !c.seed) {
+    const inicio = env.INICIO ? Date.parse(env.INICIO) : M.proximaHora(Date.now());
+    await env.DB.batch([env.DB.prepare("INSERT OR IGNORE INTO config (k, v) VALUES ('inicio', ?)").bind(String(inicio)), env.DB.prepare("INSERT OR IGNORE INTO config (k, v) VALUES ('seed', ?)").bind(env.SEED || 'lp-' + Date.now().toString(36))]);
+    c = await leer();
+  }
+  return (CFG = { inicio: +c.inicio, seed: c.seed, copaSel: +(c.copaSel || 0) });
+}
+const liga = (env, co) => env.LIGA.get(env.LIGA.idFromName(co));
+async function base(env, co) { const c = await config(env); return { co, inicio: c.inicio, seed: c.seed } }
+async function roles(env, uid) { const r = await env.DB.prepare('SELECT rol, pais FROM roles WHERE uid = ?').bind(uid).all(); return Object.fromEntries(r.results.map(x => [x.rol, x.pais])) }
+// Caché de 30 segundos de cada liga en el borde de Cloudflare: casi todas las consultas se contestan sin despertar a la liga.
+const TTL = 30, MEMO = new Map();
+const claveCache = co => new Request('https://cache.la-plantilla.internal/liga/' + co);
+async function ligaJSON(env, ctx, co, fresco) {
+  const c = caches.default, r = fresco ? null : await c.match(claveCache(co));
+  if (r) return { etag: r.headers.get('ETag'), res: r };
+  const f = await liga(env, co).foto(await base(env, co)), etag = `"${co}-${f.v}"`;
+  const res = new Response(f.j, { headers: { 'Content-Type': 'application/json; charset=utf-8', ETag: etag, 'Cache-Control': `public, max-age=${TTL}` } });
+  ctx.waitUntil(c.put(claveCache(co), res.clone())); return { etag, res };
+}
+const olvidarLiga = (ctx, co) => ctx.waitUntil(caches.default.delete(claveCache(co)));
+// La liga ya leída, para no volver a leerla en cada mensaje del chat.
+async function ligaObj(env, ctx, co, fresco) { const { etag, res } = await ligaJSON(env, ctx, co, fresco), m = MEMO.get(co); if (m && m.etag === etag) return m.L; const L = await res.json(); MEMO.set(co, { etag, L }); return L }
+function salaDe(L, uid, rol) {
+  if (rol === 'jug') { const h = L.hum[uid]; return h ? { sala: `${L.co}:${L.pl[h.pid].c}`, nombre: h.nombre } : null }
+  const D = L.dts && L.dts[uid]; return D && D.club != null ? { sala: `${L.co}:${D.club}`, nombre: D.nombre + (D.rol === 'ay' ? ' (ayudante)' : ' (DT)') } : null;
+}
+const leerJSON = async req => { try { return await req.json() } catch { return {} } };
+
+// ---------- pagos con Mercado Pago (como en La Comisión, adaptado) ----------
+// Precios en la moneda de Mercado Pago (ARS por defecto). Se cambian con variables del Worker.
+const precio = (env, tipo, dv) => tipo === 'edicion' ? +(env.PRECIO_EDICION || 7500) : dv === 1 ? +(env.PRECIO_CLUB_SEGUNDA || 30000) : +(env.PRECIO_CLUB || 15000);
+async function mp(env, path, opt = {}) {
+  const r = await fetch('https://api.mercadopago.com' + path, { ...opt, headers: { Authorization: 'Bearer ' + env.MP_TOKEN, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('Mercado Pago ' + r.status + ': ' + JSON.stringify(j).slice(0, 200)); return j;
+}
+// Entrega lo comprado: aplica la acción en la liga con el número de pago. Si no se puede (por ejemplo, el club ya tiene dueño), devuelve la plata.
+async function entregar(env, pago, mpId) {
+  if (pago.estado !== 'pendiente') return pago.estado;
+  const rs = await roles(env, pago.uid), pais = rs[pago.rol]; const datos = JSON.parse(pago.datos);
+  const r = pais ? await liga(env, pais).accion({ ...(await base(env, pais)), uid: pago.uid, rol: pago.rol, a: { ...datos, pago: pago.id } }) : { err: 'Ya no tenés ese rol.' };
+  let estado = r.ok ? 'entregado' : 'fallido';
+  if (!r.ok && mpId && env.MP_TOKEN) { try { await mp(env, `/v1/payments/${mpId}/refunds`, { method: 'POST', body: '{}', headers: { 'X-Idempotency-Key': 'dev-' + pago.id } }); estado = 'devuelto' } catch { } }
+  await env.DB.prepare('UPDATE pagos SET estado = ?, mp_id = ?, actualizado = ? WHERE id = ?').bind(estado, mpId || null, Date.now(), pago.id).run();
+  await avisar(env, [{ uid: pago.uid, txt: r.ok ? `✅ Pago aprobado: ${r.msg}` : `⚠️ No se pudo entregar tu compra (${r.err}).${estado === 'devuelto' ? ' Te devolvimos la plata.' : ' Escribinos para devolverte la plata.'}` }]);
+  return estado;
+}
+async function revisarPago(env, mpId) {
+  const p = await mp(env, '/v1/payments/' + mpId); if (p.status !== 'approved') return null;
+  const pago = await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(String(p.external_reference)).first();
+  return pago ? entregar(env, pago, String(p.id)) : null;
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url), p = url.pathname;
+    if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
+    try {
+      const uid = await leerToken(env, req), met = req.method;
+      // ---- cuentas ----
+      if (p === '/api/registro' && met === 'POST') {
+        const b = await leerJSON(req), email = String(b.email || '').trim().toLowerCase(), clave = String(b.clave || '');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) return err('Poné un correo válido.');
+        if (clave.length < 6 || clave.length > 100) return err('La clave tiene que tener al menos 6 letras o números.');
+        if (await env.DB.prepare('SELECT 1 FROM usuarios WHERE email = ?').bind(email).first()) return err('Ese correo ya tiene una cuenta. Entrá con tu clave.');
+        const u = nuevoUid(), h = await hashClave(clave);
+        await env.DB.prepare('INSERT INTO usuarios (uid, email, hash, sal, creado) VALUES (?, ?, ?, ?, ?)').bind(u, email, h.hash, h.sal, Date.now()).run();
+        return J({ ok: 1, uid: u }, 200, { 'Set-Cookie': cookie(await crearToken(env, u), req) });
+      }
+      if (p === '/api/entrar' && met === 'POST') {
+        const b = await leerJSON(req), email = String(b.email || '').trim().toLowerCase();
+        const fila = await env.DB.prepare('SELECT uid, hash, sal FROM usuarios WHERE email = ?').bind(email).first();
+        if (!fila || (await hashClave(String(b.clave || ''), fila.sal)).hash !== fila.hash) return err('El correo o la clave no coinciden.', 401);
+        return J({ ok: 1, uid: fila.uid }, 200, { 'Set-Cookie': cookie(await crearToken(env, fila.uid), req) });
+      }
+      if (p === '/api/salir' && met === 'POST') return J({ ok: 1 }, 200, { 'Set-Cookie': cookie('', req) });
+      if (p === '/api/hora') { const c = await config(env); return J({ ahora: Date.now(), inicio: c.inicio, seed: c.seed, beta: env.BETA === '1' || !env.MP_TOKEN, prueba: env.PRUEBA === '1' }) }
+      // ---- ligas (públicas: cualquiera puede mirar) ----
+      const mL = p.match(/^\/api\/liga\/([a-z]{2})$/);
+      if (mL && met === 'GET') {
+        const co = mL[1]; if (!PAISES.has(co)) return err('País desconocido.', 404);
+        const { etag, res } = await ligaJSON(env, ctx, co);
+        if (req.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
+        return new Response(res.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', ETag: etag, 'Cache-Control': 'no-cache' } });
+      }
+      if (p === '/api/mp') { // aviso de Mercado Pago (webhook)
+        if (!env.MP_TOKEN) return J({ ok: 1 });
+        const b = met === 'POST' ? await leerJSON(req) : {}, id = (b.data && b.data.id) || url.searchParams.get('data.id') || url.searchParams.get('id');
+        if (id && (b.type === 'payment' || url.searchParams.get('type') === 'payment' || url.searchParams.get('topic') === 'payment')) ctx.waitUntil(revisarPago(env, id).catch(() => null));
+        return J({ ok: 1 });
+      }
+      if (!uid) return err('Tenés que entrar con tu cuenta.', 401);
+      // ---- tu cuenta y tus roles ----
+      if (p === '/api/yo') { const u = await env.DB.prepare('SELECT email FROM usuarios WHERE uid = ?').bind(uid).first(); if (!u) return err('Cuenta inexistente.', 401); const c = await config(env); return J({ uid, email: u.email, roles: await roles(env, uid), inicio: c.inicio, ahora: Date.now(), beta: env.BETA === '1' || !env.MP_TOKEN, prueba: env.PRUEBA === '1' }) }
+      if (p === '/api/crear' && met === 'POST') {
+        const b = await leerJSON(req), papel = b.papel, pais = b.pais, rs = await roles(env, uid);
+        if (!ROLES.includes(papel) || !PAISES.has(pais)) return err('Datos incompletos.');
+        if (rs[papel]) return err('Ya tenés ese rol.');
+        if ((papel === 'jug' && (rs.dt === pais || rs.ay === pais)) || (papel !== 'jug' && rs.jug === pais)) return err('Como jugador y como DT o ayudante tenés que estar en países distintos.');
+        if (papel === 'ay' && rs.dt === pais) return err('Ya sos DT en ese país.');
+        const r = await liga(env, pais).crear({ ...(await base(env, pais)), uid, papel, datos: b.datos || {} });
+        if (r.ok) { await env.DB.prepare('INSERT INTO roles (uid, rol, pais, creado) VALUES (?, ?, ?, ?)').bind(uid, papel, pais, Date.now()).run(); olvidarLiga(ctx, pais) }
+        return J(r);
+      }
+      if (p === '/api/accion' && met === 'POST') {
+        const b = await leerJSON(req), rs = await roles(env, uid), pais = rs[b.rol];
+        if (!pais || !b.a || typeof b.a !== 'object') return err('No tenés ese rol.');
+        if (b.a.pago) return err('Los pagos se hacen con el botón de pagar.');
+        if (b.a.t === 'comprarClub') return err('Eso se paga: usá el botón de pagar.');
+        const r = await liga(env, pais).accion({ ...(await base(env, pais)), uid, rol: b.rol, a: b.a }); if (r.ok) olvidarLiga(ctx, pais);
+        return J(r);
+      }
+      // ---- pagos ----
+      if (p === '/api/pago' && met === 'POST') {
+        const b = await leerJSON(req), rs = await roles(env, uid), rol = b.rol, pais = rs[rol];
+        if (!pais || rol === 'jug') return err('Solo los DT compran o editan clubes.');
+        const tipo = b.tipo === 'edicion' ? 'edicion' : 'club', a = b.a || {};
+        const L = await ligaObj(env, ctx, pais, true);
+        const datos = tipo === 'club' ? { t: 'comprarClub', cid: +a.cid } : { t: 'editar', n: a.n, sh: a.sh, c1: a.c1, c2: a.c2, cam: a.cam, esc: a.esc };
+        if (tipo === 'club') { const c = L.clubs[datos.cid]; if (!c || c.dt || !M.DIV_COMPRA.includes(c.dv)) return err('Ese club no se puede comprar.') }
+        const dv = tipo === 'club' ? L.clubs[datos.cid].dv : 0, monto = precio(env, tipo, dv), moneda = env.MP_MONEDA || 'ARS', id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        await env.DB.prepare('INSERT INTO pagos (id, uid, rol, tipo, datos, monto, moneda, estado, ts, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, uid, rol, tipo, JSON.stringify(datos), monto, moneda, 'pendiente', Date.now(), Date.now()).run();
+        // Modo prueba (sin Mercado Pago): se entrega al toque y no se cobra nada.
+        if (env.BETA === '1' || !env.MP_TOKEN) { const pago = await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(id).first(); const e = await entregar(env, pago, null); olvidarLiga(ctx, pais); return J({ ok: e === 'entregado', prueba: 1, estado: e }) }
+        const sitio = url.origin, titulo = tipo === 'club' ? `La Plantilla: club ${L.clubs[datos.cid].n}` : 'La Plantilla: edición del club (con diseños premium)';
+        const pref = await mp(env, '/checkout/preferences', { method: 'POST', body: JSON.stringify({ items: [{ title: titulo, quantity: 1, unit_price: monto, currency_id: moneda }], external_reference: id, notification_url: `${sitio}/api/mp`, back_urls: { success: `${sitio}/#pago-${id}`, pending: `${sitio}/#pago-${id}`, failure: `${sitio}/#pago-${id}` }, auto_return: 'approved' }) });
+        await env.DB.prepare('UPDATE pagos SET link = ? WHERE id = ?').bind(pref.init_point, id).run();
+        return J({ ok: 1, link: pref.init_point, id });
+      }
+      if (p === '/api/pago' && met === 'GET') { const r = await env.DB.prepare('SELECT id, tipo, estado, monto, moneda FROM pagos WHERE id = ? AND uid = ?').bind(url.searchParams.get('id'), uid).first(); return r ? J(r) : err('No existe.', 404) }
+      // ---- chat del vestuario ----
+      if (p === '/api/chat') {
+        const rol = url.searchParams.get('rol') || (await leerJSON(req.clone())).rol, rs = await roles(env, uid), pais = rs[rol];
+        if (!pais) return err('No tenés ese rol.');
+        const s = salaDe(await ligaObj(env, ctx, pais), uid, rol) || salaDe(await ligaObj(env, ctx, pais, true), uid, rol); if (!s) return err('No estás en ningún club.');
+        if (met === 'GET') { const desde = +url.searchParams.get('desde') || 0; const r = await env.DB.prepare('SELECT id, uid, nombre, txt, ts FROM chat WHERE sala = ? AND id > ? ORDER BY id DESC LIMIT 60').bind(s.sala, desde).all(); return J({ sala: s.sala, msgs: r.results.reverse() }) }
+        const b = await leerJSON(req), txt = String(b.txt || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (!txt) return err('Escribí algo.');
+        const ult = await env.DB.prepare('SELECT ts FROM chat WHERE uid = ? ORDER BY id DESC LIMIT 1').bind(uid).first(); if (ult && Date.now() - ult.ts < 1500) return err('Más despacio 🙂');
+        await env.DB.prepare('INSERT INTO chat (sala, uid, nombre, txt, ts) VALUES (?, ?, ?, ?, ?)').bind(s.sala, uid, s.nombre, txt, Date.now()).run();
+        return J({ ok: 1 });
+      }
+      // ---- avisos al celular ----
+      if (p === '/api/push/clave') return J({ clave: env.VAPID_PUBLICA || null });
+      if (p === '/api/push' && met === 'POST') { const b = await leerJSON(req); if (!b.endpoint || !/^https:\/\//.test(b.endpoint)) return err('Suscripción inválida.'); await env.DB.prepare('INSERT OR REPLACE INTO push (endpoint, uid, creado) VALUES (?, ?, ?)').bind(b.endpoint, uid, Date.now()).run(); return J({ ok: 1 }) }
+      if (p === '/api/avisos/ultimo') { const a = await env.DB.prepare('SELECT id, txt, url FROM avisos WHERE uid = ? AND visto = 0 ORDER BY id LIMIT 1').bind(uid).first(); if (a) await env.DB.prepare('UPDATE avisos SET visto = 1 WHERE id = ?').bind(a.id).run(); return J(a || { txt: 'Hay novedades en La Plantilla.' }) }
+      // ---- solo para probar (si el servidor está en modo prueba): adelantar el reloj de un país ----
+      if (p === '/api/prueba/adelantar' && met === 'POST' && env.PRUEBA === '1') { const b = await leerJSON(req); const co = b.co; const v = await liga(env, co).adelantar({ ...(await base(env, co)), ms: +b.ms || M.DAY }); olvidarLiga(ctx, co); return J({ v }) }
+      return err('No existe.', 404);
+    } catch (e) { return err('Error del servidor: ' + (e && e.message || e), 500) }
+  },
+  // Aviso de Mercado Pago (webhook): cuando un pago queda aprobado, se entrega lo comprado.
+  async scheduled(ev, env, ctx) {
+    if (ev.cron === '0 23 * * *') { // 20:00 en Argentina: a quien todavía no entrenó
+      const lista = []; for (const p of M.PAISES) { const u = await liga(env, p.id).sinEntrenar(await base(env, p.id)); u.forEach(x => lista.push({ uid: x, txt: '🏋️ ¡Hoy todavía no entrenaste! Si no entrenás, a las 22 h no jugás.' })) }
+      return avisar(env, lista);
+    }
+    // Copa de Selecciones: cuando todos los países terminaron la temporada.
+    const c = await config(env), infos = await Promise.all(M.PAISES.map(async p => liga(env, p.id).seleccionInfo(await base(env, p.id))));
+    const temp = Math.min(...infos.map(x => x.temp)) - 1;
+    if (temp < 1 || temp <= c.copaSel || infos.some(x => x.hecha >= temp + 1)) return;
+    const res = M.copaSeleccionesCalc(infos.map(x => ({ co: x.co, xi: x.xi, nivel: x.nivel })), c.seed, temp);
+    await Promise.all(infos.map(async x => liga(env, x.co).aplicarSeleccion({ ...(await base(env, x.co)), res, xi: x.xi, nivel: x.nivel })));
+    await env.DB.prepare("INSERT OR REPLACE INTO config (k, v) VALUES ('copaSel', ?)").bind(String(temp)).run(); CFG = null;
+  }
+};

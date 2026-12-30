@@ -1,0 +1,32 @@
+# La Plantilla en Cloudflare: un Worker que sirve la página y la API, un Durable Object por país (la liga)
+# y una base D1 para cuentas, chat y avisos.
+name = "la-plantilla"
+main = "worker/index.js"
+compatibility_date = "2025-06-01"
+
+[assets]
+directory = "./publico"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[durable_objects.bindings]]
+name = "LIGA"
+class_name = "Liga"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Liga"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "la-plantilla"
+database_id = "ID_DE_LA_BASE"   # lo completa el robot de GitHub al publicar
+migrations_dir = "migrations"
+
+[triggers]
+# 23:00 UTC = 20:00 en Argentina: aviso a quien todavía no entrenó. 01:30 UTC: Copa de Selecciones (si terminó la temporada).
+crons = ["0 23 * * *", "30 1 * * *"]
+
+[vars]
+# BETA = "1": mientras se prueba, comprar o editar un club no se cobra (no hay Mercado Pago todavía).
+BETA = "1"
