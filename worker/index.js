@@ -103,6 +103,19 @@ async function pagarInvitaciones(env, ctx) {
   }
 }
 
+// Premios de Latinoamérica de la temporada (Jugador del Año y Botín de Oro) y Salón de la Fama, guardados en config.
+async function premiosLatam(env, temp) {
+  const ya = await env.DB.prepare("SELECT v FROM config WHERE k = 'latam'").first(); if (ya && +ya.v >= temp) return;
+  const infos = await Promise.all(M.PAISES.map(async p => { try { return await liga(env, p.id).temporadaInfo(await base(env, p.id)) } catch { return null } }));
+  const lista = infos.filter(x => x && x.temp === temp).flatMap(x => x.lista), res = M.latamCalc(lista);
+  for (const [tipo, x] of [['jugador', res.jugador], ['botin', res.botin]]) if (x) await liga(env, x.co).premioLatam({ ...(await base(env, x.co)), uid: x.uid, tipo, temp });
+  const fila = await env.DB.prepare("SELECT v FROM config WHERE k = 'salon'").first(); let salon = []; try { salon = JSON.parse(fila ? fila.v : '[]') } catch { }
+  if (res.jugador) salon.push({ temp, t: 'Jugador del Año', n: res.jugador.n, co: res.jugador.co, c: res.jugador.c, det: `promedio ${res.jugador.prom}` });
+  if (res.botin) salon.push({ temp, t: 'Botín de Oro', n: res.botin.n, co: res.botin.co, c: res.botin.c, det: `${res.botin.g} goles` });
+  infos.filter(Boolean).flatMap(x => x.leyendas).forEach(l => { if (!salon.some(y => y.t === 'Leyenda' && y.n === l.n && y.co === l.co)) salon.push({ temp, t: 'Leyenda', n: l.n, co: l.co, c: l.c, det: '150.000 seguidores' }) });
+  await env.DB.batch([env.DB.prepare("INSERT OR REPLACE INTO config (k, v) VALUES ('latam', ?)").bind(String(temp)), env.DB.prepare("INSERT OR REPLACE INTO config (k, v) VALUES ('salon', ?)").bind(JSON.stringify(salon.slice(-200)))]);
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
@@ -146,6 +159,11 @@ export default {
         const cache = caches.default, hit = await cache.match(CLAVE_TRIB); if (hit) return new Response(hit.body, hit);
         const res = new Response(JSON.stringify(await tribuna(env).lista()), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${TTL_TRIB}` } });
         ctx.waitUntil(cache.put(CLAVE_TRIB, res.clone())); return res;
+      }
+      if (p === '/api/salon' && met === 'GET') { // Salón de la Fama (público, desde la caché una hora)
+        const cache = caches.default, clave = 'https://cache.la-plantilla/salon', hit = await cache.match(clave); if (hit) return new Response(hit.body, hit);
+        const fila = await env.DB.prepare("SELECT v FROM config WHERE k = 'salon'").first(), res = new Response(fila ? fila.v : '[]', { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+        ctx.waitUntil(cache.put(clave, res.clone())); return res;
       }
       // Ranking de personas de todos los países: se arma cada 10 minutos y se reparte desde la caché.
       if (p === '/api/ranking' && met === 'GET') {
@@ -306,5 +324,6 @@ export default {
     const res = M.copaSeleccionesCalc(infos.map(x => ({ co: x.co, xi: x.xi, nivel: x.nivel })), c.seed, temp);
     await Promise.all(infos.map(async x => liga(env, x.co).aplicarSeleccion({ ...(await base(env, x.co)), res, xi: x.xi, nivel: x.nivel })));
     await env.DB.prepare("INSERT OR REPLACE INTO config (k, v) VALUES ('copaSel', ?)").bind(String(temp)).run(); CFG = null;
+    await premiosLatam(env, temp);
   }
 };

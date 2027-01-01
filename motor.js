@@ -243,18 +243,21 @@ function accion(L, uid, a) {
   const hecho = h.hoy && h.hoy.n === nx;
   if (t === 'sueno') { if (!SUENOS[a.s]) return { err: 'Elegí un sueño.' }; h.sueno = a.s; return { ok: 1, msg: `Tu sueño: ${SUENOS[a.s].n.toLowerCase()}. ¡A por él!` } }
   if (t === 'clave') return claveJugador(L, h, a.op);
+  if (t === 'prensa') return prensaResponder(L, h, a.op);
+  if (t === 'prode') return prodeGuardar(L, uid, L.clubs[p.c].dv, a.pr);
+  if (t === 'negociar') return negociar(L, h, a);
   if (t === 'entrenar') {
     if (L.medio) return { err: 'Se está jugando la fecha: podés entrenar cuando termine el partido.' };
     if (hecho) return { err: 'Ya hiciste tu actividad de hoy. Mañana podés de nuevo.' };
     if (p.les > 0) return { err: 'Estás lesionado: hoy solo podés descansar o ir al kinesiólogo.' };
     if (h.atr[a.atr] == null) return { err: 'Ese atributo no es de tu posición.' };
-    const g = ganancia(h, a.atr, L); h.atr[a.atr] = r2(h.atr[a.atr] + g); h.en = Math.max(0, h.en - gasto(h));
+    const mj = cl(Math.floor(+a.mj || 0), 0, 3), g = r2(ganancia(h, a.atr, L) * (1 + .05 * mj)); h.atr[a.atr] = r2(h.atr[a.atr] + g); // minijuego: +5% por acierto h.en = Math.max(0, h.en - gasto(h));
     h.racha = h.ue === nx - 1 ? (h.racha || 0) + 1 : 1; h.rachaMax = Math.max(h.rachaMax || 0, h.racha);
     let extra = '';
     if (h.racha % RACHA === 0) { const pr = Math.max(2000, h.sueldo * 5); h.plata += pr; extra = ` 🔥 ¡${h.racha} días seguidos entrenando! Premio: ${pr}.`; noticia(L, `🔥 Racha de ${h.racha} días entrenando: cobraste un premio de ${pr}.`, uid) }
     h.ult = nx; h.ue = nx; h.hoy = { n: nx, t: 'e', a: a.atr, g }; sync(L, h);
     const nom = ATR[h.pos].find(x => x[0] === a.atr)[1];
-    return { ok: 1, msg: `Entrenaste ${nom.toLowerCase()}: +${g.toFixed(2).replace('.', ',')}.${extra}` };
+    return { ok: 1, msg: `Entrenaste ${nom.toLowerCase()}: +${g.toFixed(2).replace('.', ',')}${mj ? ` (${mj} de 3 en el minijuego)` : ''}.${extra}` };
   }
   if (t === 'descansar') {
     if (L.medio) return { err: 'Se está jugando la fecha: esperá a que termine el partido.' };
@@ -444,7 +447,7 @@ function accionDT(L, uid, a) {
     D.pagos.push(String(a.pago));
     nc.dt = uid; nc.caja = CAJA_INI[nc.dv]; nc.xi = null; nc.tac = 'equ'; nc.rojo = 0; nc.ob = { cen: 0, med: 0, est: 0 }; nc.edLibre = 1; // una edición gratis al comprarlo
     D.club = nc.id; D.hist.push({ n: L.total, temp: L.temp, t: `Compró ${nc.n} (${DIVS[nc.dv]}, US$ ${PRECIO_USD[nc.dv]}).` });
-    noticia(L, `${D.nombre} compró ${nc.n} y es el nuevo DT.`, uid);
+    noticia(L, `${D.nombre} compró ${nc.n} y es el nuevo DT.`, uid); hitoDT(L, D, 'compra', `¡Compraste ${nc.n}!`, `${DIVS[nc.dv]} · empieza tu camino como DT`);
     return { ok: 1, msg: `¡Compraste ${nc.n}! Ahora podés cambiarle el nombre, el escudo y la camiseta.` };
   }
   if (!c) return { err: 'Primero tenés que comprar un club.' };
@@ -468,9 +471,11 @@ function accionDT(L, uid, a) {
     const T = { ARQ: 1, DEF: F[0], MED: F[1], DEL: F[2] }, pref = limpiarPref(xi, a.ps), ps = asignar(L, xi, T, pref), fuera = xi.filter(i => ps[i] !== L.pl[i].pos).length;
     const cambios = xi.filter(i => !cur.includes(i)).length;
     if (cambios > 5) return { err: 'Podés hacer hasta 5 cambios.' };
-    c.ht = { n: L.ult.n, xi, f, ps: pref, tac: TACS[a.tac] ? a.tac : c.tac };
+    c.ht = { n: L.ult.n, xi, f, ps: pref, tac: TACS[a.tac] ? a.tac : c.tac, charla: CHARLAS[a.charla] ? a.charla : null };
     return { ok: 1, msg: (cambios ? `Listo: ${cambios} cambio${cambios > 1 ? 's' : ''} y formación ${f} para el segundo tiempo.` : `Listo: formación ${f} para el segundo tiempo.`) + (fuera ? ` Ojo: ${fuera} fuera de su puesto (juega${fuera > 1 ? 'n' : ''} con ${FUERA} menos).` : '') };
   }
+  if (t === 'capitan') { const p = L.pl[+a.pid]; if (!p || p.c !== c.id) return { err: 'Ese jugador no es de tu club.' }; c.cap = p.id; if (p.h) { const hh = L.hum[p.h]; hh.capi = (hh.capi || 0) + 1; hito(L, hh, 'capitan', '¡Sos el capitán del equipo!', `${c.n} · tu DT te dio la cinta`); noticia(L, `©️ ¡Tu DT te nombró capitán de ${c.n}!`, p.h) } return { ok: 1, msg: `©️ ${p.n} es el nuevo capitán.` } }
+  if (t === 'prode') return prodeGuardar(L, uid, c.dv, a.pr);
   if (t === 'formacion') { if (!FORMS[a.f]) return { err: 'Esa formación no existe.' }; c.form = a.f; c.xps = null; return { ok: 1, msg: `Formación ${a.f}. Elegí los titulares (o dejá que el juego los arme).` } }
   if (t === 'alinear') {
     const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i)), T = formDe(c);
@@ -566,7 +571,10 @@ function economia(L, partidos, n) {
   const res = {}; partidos.forEach(m => { res[m.h] = [m.gh, m.ga, 1, m.xi[0], m.clasico]; res[m.a] = [m.ga, m.gh, 0, m.xi[1], m.clasico] });
   L.clubs.forEach(c => {
     if (!c.dt) return; const D = L.dts[c.dt], cf = PX[L.co].cf, r0 = res[c.id] || [0, 0, 0, []];
-    const ing = { sponsor: Math.round(SPONSOR[c.dv] * cf), entradas: r0[2] ? Math.round(ENTRADA[c.dv] * cf * (1 + .25 * (c.ob.est || 0))) : 0, premios: r0[0] > r0[1] ? PREMIO_V[c.dv] * (r0[4] ? 2 : 1) : 0 };
+    const base = HINCHAS[c.dv]; if (!c.hinchas) c.hinchas = base; const antesH = c.hinchas;
+    if (res[c.id]) { const gano = r0[0] > r0[1], emp = r0[0] === r0[1]; c.hinchas = Math.round(cl(c.hinchas * (gano ? (r0[4] ? 1.1 : 1.04) : emp ? 1.005 : .98), base * .4, base * 4)); c.hDelta = c.hinchas - antesH;
+      if (gano) { D.vic = (D.vic || 0) + 1; if (D.vic === 1) hitoDT(L, D, 'v1', '¡Tu primera victoria como DT!', `${c.n} ${r0[0]}-${r0[1]}`); if (r0[4]) hitoDT(L, D, 'clasico', '¡Ganaste el clásico!', `${c.n} ${r0[0]}-${r0[1]} · +${c.hDelta} hinchas`) } }
+    const ing = { sponsor: Math.round(SPONSOR[c.dv] * cf), entradas: r0[2] ? Math.round(ENTRADA[c.dv] * cf * (1 + .25 * (c.ob.est || 0)) * (.6 + .4 * Math.min(2, c.hinchas / base))) : 0, premios: r0[0] > r0[1] ? PREMIO_V[c.dv] * (r0[4] ? 2 : 1) : 0 };
     const pers = r0[3].filter(i => L.pl[i].h).length; ing.personas = pers * PREMIO_PERSONA[c.dv];
     const gas = { sueldos: planilla(L, c) };
     c.caja += ing.sponsor + ing.entradas + ing.premios + ing.personas - gas.sueldos;
@@ -633,10 +641,12 @@ function mitad(L, m, half, r) {
   if (!m.ps) m.ps = m.xi.map(xi => { const o = {}; xi.forEach(i => o[i] = L.pl[i].pos); return o });
   const R = m.xi.map((xi, s) => lineas(L, xi, m.ps[s])), c0 = (half - 1) * 45 + 1, min = () => c0 + Math.floor(r() * 45);
   // Más delanteros: más ataque; más defensores: más defensa (comparado con el 4-3-3).
-  const att = s => .55 * R[s].del + .45 * R[s].med + (R[s].n.DEL - 3) * 1.2 + (R[s].n.MED - 3) * .5, dfn = s => .5 * R[s].def + .25 * R[s].arq + .25 * R[s].med + (R[s].n.DEF - 4) * 1.2 + (R[s].n.MED - 3) * .5;
+  const capi = s => { const cc = L.clubs[s ? m.a : m.h]; return cc.cap != null && m.xi[s].includes(cc.cap) ? .6 : 0 }; // con el capitán en la cancha se juega un poquito mejor
+  const att = s => .55 * R[s].del + .45 * R[s].med + (R[s].n.DEL - 3) * 1.2 + (R[s].n.MED - 3) * .5 + capi(s), dfn = s => .5 * R[s].def + .25 * R[s].arq + .25 * R[s].med + (R[s].n.DEF - 4) * 1.2 + (R[s].n.MED - 3) * .5 + capi(s);
   const lam = [cl(1.22 * Math.exp((att(0) - dfn(1)) / 13) * 1.1, .15, 4.5), cl(1.22 * Math.exp((att(1) - dfn(0)) / 13) * .92, .15, 4.5)];
   const tc = [L.clubs[m.h].dt ? TM[L.clubs[m.h].tac || 'equ'] : TM.equ, L.clubs[m.a].dt ? TM[L.clubs[m.a].tac || 'equ'] : TM.equ];
   lam[0] = cl(lam[0] * tc[0][0] * tc[1][1], .15, 4.5) / 2; lam[1] = cl(lam[1] * tc[1][0] * tc[0][1], .15, 4.5) / 2;
+  if (half === 2 && m.charla) [0, 1].forEach(s => { const ch = m.charla[s]; if (ch === 'calma') { lam[s] *= .95; lam[1 - s] *= .88 } else if (ch === 'fuego') { lam[s] *= 1.12; lam[1 - s] *= 1.05 } else if (ch === 'exigir') { if (r() < .5) lam[s] *= 1.22; else lam[s] *= .9 } });
   const pos = i => (m.ps[0][i] || m.ps[1][i] || L.pl[i].pos);
   const peso = (xi, W) => xi.map(i => { const p = L.pl[i], et = espTipos(L, p); return W[pos(i)] * (Math.max(1, nivelEn(L, p, pos(i))) / 60) ** 2 * (W === PESO_GOL && et.includes('gol') ? 1.5 : 1) * (W === PESO_AS && et.includes('asis') ? 1.6 : 1) });
   if (!m.exp) m.exp = [{}, {}]; if (!m.ama) m.ama = [{}, {}];
@@ -691,6 +701,7 @@ function cambiosET(L, m) {
     const entran = xi.filter(i => !cur.includes(i)), salen = cur.filter(i => !xi.includes(i));
     entran.forEach((i, k) => m.ev.push([46, 'cam', s, i, salen[k] ?? null]));
     m.cam[s] = entran.length; m.xi[s] = xi; m.ps[s] = asignar(L, xi, T, ht ? c.ht.ps : m.ps[s]); xi.forEach(i => { if (!m.jug[s].includes(i)) m.jug[s].push(i) });
+    if (!m.charla) m.charla = [null, null]; if (c.dt && c.ht && c.ht.n === L.ult.n && c.ht.charla) m.charla[s] = c.ht.charla;
     c.ht = null;
   }
 }
@@ -749,6 +760,110 @@ function avisosEnVivo(L, half) {
   });
   return out;
 }
+// ===================== Vida de futbolista: eventos, misiones, prode, prensa, diario, medallas y premios =====================
+// Fecha de gala: las fechas 10, 20 y 30 de cada temporada, premios y seguidores al doble.
+const evento = k => k && k % 10 === 0 && k < NFECHAS ? { k: 'gala', n: 'Fecha de gala', x: 2 } : null;
+// Misiones del día (3): siempre entrenar, y dos más que cambian cada fecha.
+const MISIONES = { ent: ['Entrenar', 300], jugar: ['Jugar el partido', 300], gol: ['Hacer un gol', 600], asis: ['Dar una asistencia', 500], ganar: ['Ganar el partido', 400], cal7: ['Calificación de 7 o más', 500], fig: ['Ser la figura', 800], clave: ['Que te salga bien el momento clave', 500] };
+const MIS_DEF = { ARQ: ['jugar', 'ganar', 'cal7', 'clave'], DEF: ['jugar', 'ganar', 'cal7', 'clave', 'asis'], MED: ['jugar', 'gol', 'asis', 'ganar', 'cal7', 'fig', 'clave'], DEL: ['gol', 'asis', 'ganar', 'cal7', 'fig', 'clave'] };
+function misionesDe(L, h, k) { const r = rng(L.seed, 'mis', L.temp, k, h.uid), pool = MIS_DEF[h.pos].slice(), out = ['ent']; while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]); return out }
+function evaluarMisiones(L, h, k, j) {
+  const p = L.pl[h.pid], n = L.ult.n, m = j && j[0], s = j && j[1], gf = j ? (s ? m.ga : m.gh) : 0, gc = j ? (s ? m.gh : m.ga) : 0;
+  const c = m && (m.clave || []).find(x => x.pid === p.id), mult = [3, 2, 1.3, 1][L.clubs[p.c].dv];
+  const ok = { ent: !!(h.hoy && h.hoy.n === n && h.hoy.t === 'e'), jugar: !!j, gol: !!j && (m.st.g[p.id] || 0) > 0, asis: !!j && (m.st.as[p.id] || 0) > 0, ganar: !!j && gf > gc, cal7: !!j && (m.rat[p.id] || 0) >= 7, fig: !!j && m.fig === p.id, clave: !!(c && c.res && c.res.ok && !c.res.auto) };
+  const lista = misionesDe(L, h, k).map(t => ({ t, ok: ok[t] ? 1 : 0, p: Math.round(MISIONES[t][1] * mult / 50) * 50 })), pago = lista.filter(x => x.ok).reduce((a, x) => a + x.p, 0);
+  h.mis = { k, temp: L.temp, lista }; if (pago) { h.plata += pago; if (h.ultimo) { h.ultimo.premio += pago; h.ultimo.det.push(`misiones ${pago}`) } }
+}
+// Prode: antes de las 22 h cada persona pronostica los partidos de su división (L = local, E = empate, V = visitante).
+const PRODE_PREMIO = 300;
+function prodeGuardar(L, uid, d, pr) {
+  if (L.medio) return { err: 'La fecha ya empezó: el prode se juega antes de las 22 h.' };
+  const k = L.f + 1, n = partidosDe(L, d, k).length, limpio = {}; Object.entries(pr || {}).forEach(([i, v]) => { if (+i >= 0 && +i < n && ['L', 'E', 'V'].includes(v)) limpio[+i] = v });
+  if (!Object.keys(limpio).length) return { err: 'Elegí al menos un resultado.' };
+  if (!L.prode || L.prode.k !== k) L.prode = { k, por: {} }; L.prode.por[uid] = { d, pr: limpio };
+  return { ok: 1, msg: `Prode guardado: ${Object.keys(limpio).length} de ${n} partidos.` };
+}
+function prodeCerrar(L, k, partidos) {
+  if (!L.prode || L.prode.k !== k) { L.prode = null; return }
+  L.prodeTab = L.prodeTab && L.prodeTab.temp === L.temp ? L.prodeTab : { temp: L.temp, por: {} };
+  Object.entries(L.prode.por).forEach(([uid, e]) => {
+    const res = partidosDe(L, e.d, k).map(([hh, aa]) => { const m = partidos.find(x => x.h === hh && x.a === aa); return m ? (m.gh > m.ga ? 'L' : m.gh < m.ga ? 'V' : 'E') : null });
+    const tot = Object.keys(e.pr).length, ac = Object.entries(e.pr).filter(([i, v]) => res[i] === v).length, pago = ac * PRODE_PREMIO;
+    const h = L.hum[uid], D = L.dts && L.dts[uid], nom = h ? h.nombre : D ? D.nombre : '?';
+    if (h) h.plata += pago; else if (D && D.club != null) L.clubs[D.club].caja += pago;
+    const t = L.prodeTab.por[uid] || { n: nom, pts: 0, f: 0 }; t.n = nom; t.pts += ac; t.f++; L.prodeTab.por[uid] = t;
+    (h || D || {}).prodeUlt = { k, ac, tot, pago };
+    noticia(L, `🔮 Prode de la fecha ${k}: acertaste ${ac} de ${tot}${pago ? ` y cobraste ${pago}` : ''}.`, uid);
+  });
+  L.prode = null;
+}
+// Prensa: después de un partido importante te hacen una pregunta. Lo que contestás sale en el diario.
+const PRENSA_OP = { hum: { n: '🙏 Humilde', f: 50 }, con: { n: '😎 Confiado', f: 100 }, pic: { n: '🔥 Picante', f: 200 } };
+const FRASES = {
+  bien: { hum: ['Lo importante es el equipo, yo solo aporté mi granito.', 'Hay que seguir trabajando, esto recién empieza.', 'Se lo dedico a mi familia y a los compañeros.'], con: ['Este equipo da para pelear arriba.', 'Sabía que me iba a llegar el momento.', 'Vamos por todo, esto no para acá.'], pic: ['Que sigan hablando: nosotros respondemos en la cancha.', 'Al rival le quedó grande el partido.', 'Algunos se van a tener que comer sus palabras.'] },
+  mal: { hum: ['Hay que levantar la cabeza y trabajar.', 'Fue un mal día, pido disculpas a la gente.', 'Nos toca aprender de esto.'], con: ['Fue un accidente: la próxima lo damos vuelta.', 'Este grupo tiene carácter, vamos a volver.', 'Un mal partido no nos define.'], pic: ['Con este arbitraje era imposible.', 'La cancha estaba para cualquier cosa.', 'Ellos no jugaron a nada, tuvieron suerte.'] }
+};
+function prensaPreguntar(L, h, k, j) {
+  const p = L.pl[h.pid], [m, s] = j, gf = s ? m.ga : m.gh, gc = s ? m.gh : m.ga, g = m.st.g[p.id] || 0, riv = L.clubs[s ? m.h : m.a], cla = esClasico(L, m.h, m.a);
+  let q = null, tono = 'bien';
+  if (cla && gf > gc) q = `Le ganaron el clásico a ${riv.n}. ¿Qué sentiste?`;
+  else if (cla && gf < gc) { q = `Perdieron el clásico con ${riv.n}. ¿Qué le decís a la gente?`; tono = 'mal' }
+  else if (g >= 2) q = `Metiste ${g} goles contra ${riv.n}. ¿Cómo lo viviste?`;
+  else if (m.fig === p.id) q = `Fuiste la figura contra ${riv.n}. ¿Cómo te sentiste?`;
+  else if (gc - gf >= 3) { q = `Perdieron ${gf}-${gc} con ${riv.n}. ¿Qué pasó?`; tono = 'mal' }
+  else if (h.est.pj === 1) q = '¿Qué se siente debutar como profesional?';
+  else if (g === 1 && gf > gc) q = `Tu gol le dio la victoria al equipo. ¿Cómo lo viviste?`;
+  h.prensa = q ? { k, q, tono, riv: riv.n } : null;
+}
+function prensaResponder(L, h, op) {
+  const P = h.prensa; if (!P || P.k !== L.f || L.medio) return { err: 'Ahora no te espera la prensa.' };
+  if (!PRENSA_OP[op]) return { err: 'Elegí una respuesta.' };
+  const lista = FRASES[P.tono][op], frase = lista[Math.floor(rng(L.seed, 'prensa', h.uid, L.total)() * lista.length)], c = L.clubs[L.pl[h.pid].c];
+  h.fama = (h.fama || 0) + Math.round(PRENSA_OP[op].f * FAMA_DIV[c.dv]); if (op === 'pic') h.picante = 1;
+  diario(L, 'frase', `"${frase.toUpperCase()}"`, `${h.nombre} (${c.n}), después del partido contra ${P.riv}.`);
+  h.prensa = null; return { ok: 1, msg: `Tu respuesta salió en el diario: "${frase}"` };
+}
+function diario(L, tipo, t, sub) { L.diario = (L.diario || []).concat([{ k: L.medio ? L.f + 1 : L.f, temp: L.temp, tipo, t, sub }]).slice(-80) }
+// Titulares automáticos de la fecha: batacazos, goleadas, hat-tricks y clásicos.
+function titulares(L, k, partidos) {
+  L.divs.forEach((ids, d) => {
+    const pos = {}; tabla(L, d).forEach((x, i) => pos[x.id] = i + 1);
+    partidos.filter(m => m.d === d).forEach(m => {
+      const gan = m.gh > m.ga ? m.h : m.ga > m.gh ? m.a : null, per = gan === m.h ? m.a : m.h, dif = Math.abs(m.gh - m.ga), H = L.clubs[m.h], A = L.clubs[m.a];
+      if (esClasico(L, m.h, m.a)) diario(L, 'titular', `🔥 CLÁSICO: ${H.sh} ${m.gh}-${m.ga} ${A.sh}`, `${H.n} y ${A.n} en ${DIVS[d]}.`);
+      else if (gan != null && pos[gan] >= 15 && pos[per] <= 4) diario(L, 'titular', `¡BATACAZO EN ${DIVS[d].toUpperCase()}!`, `${L.clubs[gan].n} (${pos[gan]}º) le ganó ${Math.max(m.gh, m.ga)}-${Math.min(m.gh, m.ga)} a ${L.clubs[per].n} (${pos[per]}º).`);
+      else if (dif >= 4) diario(L, 'titular', `¡GOLEADA DE ${L.clubs[gan].n.toUpperCase()}!`, `${H.n} ${m.gh}-${m.ga} ${A.n} en ${DIVS[d]}.`);
+      Object.entries(m.st.g).forEach(([i, g]) => { if (g >= 3) { const p = L.pl[i]; diario(L, 'titular', `${apellidoM(p.n).toUpperCase()}, IMPARABLE`, `${g} goles para ${L.clubs[p.c].n}${p.h ? ' 👤' : ''}.`) } });
+    });
+  });
+}
+const apellidoM = n => String(n).trim().split(' ').slice(-1)[0];
+// Negociar una oferta de la IA: pedir más sueldo o más temporadas. Si pedís de más, pueden retirarla.
+function negociar(L, h, a) {
+  const o = h.ofertas.find(x => x.id === a.id); if (!o) return { err: 'Esa oferta ya no está.' }; if (o.dt) return { err: 'Con un DT se negocia por el chat: la oferta la arma él.' };
+  if (o.neg) return { err: 'Ya negociaste esta oferta.' }; if (!['s', 'a'].includes(a.pide)) return { err: 'Elegí qué pedir.' };
+  o.neg = 1; const pr = cl(.35 + Math.min(.35, (h.fama || 0) / 60000) + (h.it.rep ? .1 : 0), .3, .8), club = o.co ? o.n : L.clubs[o.c].n;
+  if (rng(L.seed, 'neg', h.uid, o.id, a.pide)() < pr) { if (a.pide === 's') o.s = Math.round(o.s * 1.2 / 50) * 50; else o.anios = Math.min(3, (o.anios || 1) + 1); return { ok: 1, msg: `✅ ${club} aceptó: ${a.pide === 's' ? `ahora te ofrece ${o.s} por fecha` : `ahora el contrato es por ${o.anios} temporadas`}.` } }
+  h.ofertas = h.ofertas.filter(x => x !== o); return { ok: 1, msg: `❌ ${club} no aceptó y retiró la oferta.` };
+}
+// Premios de Latinoamérica (los arma el servidor con todos los países, o el modo local): Jugador del Año y Botín de Oro.
+function temporadaHumanos(L) {
+  return Object.values(L.hum).filter(h => !h.bot).map(h => { const p = L.pl[h.pid], c = L.clubs[p.c]; return { uid: h.uid, n: h.nombre, co: L.co, c: c.n, dv: c.dv, pos: h.pos, g: p.g || 0, as: p.as || 0, pj: p.pj || 0, prom: p.pj ? Math.round(p.cal / p.pj * 100) / 100 : 0, fama: h.fama || 0 } });
+}
+function latamCalc(lista) {
+  const ok = x => x.pj >= 15, cand = lista.filter(ok).length ? lista.filter(ok) : lista.filter(x => x.pj >= 5);
+  const botin = cand.slice().sort((a, b) => b.g - a.g || a.dv - b.dv || b.prom - a.prom)[0];
+  const jug = cand.slice().sort((a, b) => (b.prom + (3 - b.dv) * .6 + b.g * .03) - (a.prom + (3 - a.dv) * .6 + a.g * .03))[0];
+  return { botin: botin && botin.g ? botin : null, jugador: jug || null };
+}
+function premioLatam(L, uid, tipo, temp) {
+  const h = L.hum[uid]; if (!h) return { err: 'No está acá.' }; const t = tipo === 'botin' ? 'Botín de Oro de Latinoamérica' : 'Jugador del Año de Latinoamérica';
+  (h.premios = h.premios || []).push({ temp, d: -1, t }); h.hist.push({ n: L.total, temp, t: `🏆 ${t} (temporada ${temp}).` }); h.plata += 20000; h.fama = (h.fama || 0) + 5000;
+  hito(L, h, 'latam', `¡${t}!`, `Temporada ${temp}`); noticia(L, `🏆 ¡Sos el ${t} de la temporada ${temp}! Premio: 20000 y 5000 seguidores.`, uid); return { ok: 1 };
+}
+// DT: hitos del club y momentos a pantalla completa.
+function hitoDT(L, D, k, t, sub) { D.hitos = (D.hitos || []).concat([{ id: `${k}-${L.temp}-${L.total}-${(D.hitos || []).length}`, k, n: L.medio ? L.total + 1 : L.total, temp: L.temp, t, sub: sub || '' }]).slice(-80) }
+const HINCHAS = [30000, 8000, 4000, 2500], CHARLAS = { calma: { n: '😌 Tranquilos, es un partido largo', d: 'más orden atrás' }, fuego: { n: '🔥 ¡Salgan a comérselos!', d: 'más ataque' }, exigir: { n: '😤 Así no, ¡a dejar todo!', d: 'todo o nada' } };
 // ===================== Momento clave =====================
 // En el primer tiempo, a cada persona que juega le toca (casi siempre) una jugada para decidir ella: atacando (MED y DEL)
 // o defendiendo (DEF y ARQ). Se decide mientras se ve el partido; si no decide, elige la máquina antes del segundo tiempo.
@@ -812,7 +927,7 @@ const SPONSORS = [
 ];
 const FAMA_DIV = [4, 2, 1.3, 1], IDOLO_PJ = 80;
 // Los momentos que se festejan a pantalla completa (los demás van solo a "Mi historia").
-const MOMENTOS = ['botin', 'debut', 'gol1', 'hat', 'goles', 'primera', 'asc', 'camp', 'selec', 'exterior', 'firma', 'idolo', 'sueno', 'fama'];
+const MOMENTOS = ['latam', 'capitan', 'botin', 'debut', 'gol1', 'hat', 'goles', 'primera', 'asc', 'camp', 'selec', 'exterior', 'firma', 'idolo', 'sueno', 'fama'];
 const UNICOS = ['debut', 'gol1', 'primera', 'idolo'];
 function hito(L, h, k, t, sub, oculto) {
   h.hitos = h.hitos || []; if (UNICOS.includes(k) && h.hitos.some(x => x.k === k)) return;
@@ -824,11 +939,14 @@ function hito(L, h, k, t, sub, oculto) {
   if (sue === k) { const S0 = SUENOS[h.sueno]; h.suenos = (h.suenos || []).concat(h.sueno); h.sueno = null; h.hitos.push({ id: `sueno-${L.temp}-${L.total}-${h.hitos.length}`, k: 'sueno', n: L.total, temp: L.temp, t: `¡Cumpliste tu sueño: ${S0.n.toLowerCase()}!`, sub: 'Elegí tu próximo sueño en Mi jugador.' }); noticia(L, `🌟 ¡Cumpliste tu sueño: ${S0.n.toLowerCase()}! Elegí el próximo.`, h.uid) }
 }
 // Después de cada fecha: fama, sponsors e hitos de la persona (j = [partido, lado] si jugó).
-function carrera(L, h, j) {
+function carrera(L, h, j, ev) {
   const p = L.pl[h.pid], c = L.clubs[p.c], antes = h.fama || 0; let f = 0;
   if (j) {
     const [m, s] = j, gf = s ? m.ga : m.gh, gc = s ? m.gh : m.ga, g = m.st.g[p.id] || 0, as = m.st.as[p.id] || 0, rival = L.clubs[s ? m.h : m.a];
-    f = 20 + g * 100 + as * 50 + (m.fig === p.id ? 200 : 0) + (gf > gc ? 30 : 0) + (gf > gc && esClasico(L, m.h, m.a) ? 120 : 0);
+    f = (20 + g * 100 + as * 50 + (m.fig === p.id ? 200 : 0) + (gf > gc ? 30 : 0) + (gf > gc && esClasico(L, m.h, m.a) ? 120 : 0)) * (ev ? ev.x : 1);
+    if (h.picante) { if (gf < gc) { f -= 300; noticia(L, '🔥 Perdieron y la hinchada rival te recordó tus declaraciones picantes.', h.uid) } h.picante = 0 }
+    if (p.pos === 'ARQ' && gc === 0 && m.tit[s].includes(p.id)) h.vallas = (h.vallas || 0) + 1;
+    if (m.tit[s].includes(p.id)) h.titu = (h.titu || 0) + 1;
     if (h.est.pj === 1) hito(L, h, 'debut', `Debut profesional en ${DIVS[c.dv]}`, `${c.n} vs ${rival.n}`);
     if (g && h.est.g === g) hito(L, h, 'gol1', '¡Tu primer gol!', `${c.n} ${gf}-${gc} ${rival.n}`);
     if (g >= 3) hito(L, h, 'hat', `¡Hat-trick! ${g} goles en un partido`, `${c.n} ${gf}-${gc} ${rival.n}`);
@@ -929,7 +1047,11 @@ function segundoTiempo(L) {
     ['ent', 'nut', 'rep'].forEach(cat => { const id = h.it[cat]; if (!id) return; const it = TX[id]; if (h.plata >= it.p) { h.plata -= it.p; gastos += it.p } else { delete h.it[cat]; noticia(L, `No te alcanzó la plata y se canceló: ${it.n}.`, h.uid) } });
     h.en = Math.min(100, h.en + 15);
     h.ultimo = { n, jugo: !!j, premio, det, gastos, sueldo: h.sueldo, les: p.les > 0 };
-    carrera(L, h, j);
+    const ev = evento(k); if (ev && premio) { h.plata += premio * (ev.x - 1); h.ultimo.premio += premio * (ev.x - 1); h.ultimo.det.push('¡fecha de gala!') }
+    carrera(L, h, j, ev); evaluarMisiones(L, h, k, j); if (j) prensaPreguntar(L, h, k, j); else h.prensa = null;
+    // Malas rachas: tres fechas sin jugar (sano y entrenado) y el representante busca clubes donde ser titular.
+    if (!j && !(p.les > 0) && enCondiciones(L, h)) h.sinJugar = (h.sinJugar || 0) + 1; else h.sinJugar = 0;
+    if (h.sinJugar === 3) { noticia(L, `🤵 ${h.it.rep ? 'Tu representante' : 'Un representante'}: "Hace 3 fechas que no jugás. Te busqué clubes donde serías titular."`, h.uid); ofertas(L, 'banco', x => x === h) }
     // Novedad con cómo jugó (o por qué no jugó).
     const mm = j ? j[0] : partidos.find(x => x.h === p.c || x.a === p.c);
     if (mm) {
@@ -954,6 +1076,7 @@ function segundoTiempo(L) {
   economia(L, partidos.map(m => ({ h: m.h, a: m.a, gh: m.gh, ga: m.ga, xi: m.tit, clasico: esClasico(L, m.h, m.a) })), n);
   L.ult = { n, temp: L.temp, k, t: u.t, vel: u.vel, t2: u.t2, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, cla: esClasico(L, m.h, m.a) ? 1 : 0, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.jug, tit: m.tit, en: m.xi, ps: m.ps, rat: m.rat, fig: m.fig })), ideal: idealFecha };
   L.medio = 0; L.f = k; L.total = n;
+  prodeCerrar(L, k, partidos); titulares(L, k, partidos);
   if (k === MITAD) ofertas(L, 'mitad');
   if (k === 10 || k === 29) ofertas(L, 'rep', h => h.it.rep);
   if (k === NFECHAS) finTemporada(L);
@@ -1167,10 +1290,10 @@ function copaSelecciones(ligas, temp) {
 
 // ===================== fin de temporada =====================
 function finTemporada(L) {
-  premiosTemporada(L);
+  premiosTemporada(L); L.tempHum = { temp: L.temp, lista: temporadaHumanos(L) };
   const T = L.divs.map((_, d) => tabla(L, d)), r = rng(L.seed, 'fin', L.temp);
   const camp = T.map(t => t[0].id); L.camp.push({ temp: L.temp, c: camp });
-  camp.forEach((id, d) => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; cc.caja += PREMIO_CAMP[d]; D.tit++; D.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_CAMP[d]} para la caja).` }) } });
+  camp.forEach((id, d) => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; cc.caja += PREMIO_CAMP[d]; D.tit++; hitoDT(L, D, 'camp', `¡Campeón de ${DIVS[d]}!`, `${cc.n} · temporada ${L.temp}`); D.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_CAMP[d]} para la caja).` }) } });
   camp.forEach((id, d) => { noticia(L, `🏆 ${L.clubs[id].n} salió campeón de ${DIVS[d]} (temporada ${L.temp}).`); L.clubs[id].pl.forEach(i => { const p = L.pl[i]; if (p.h) { const h = L.hum[p.h]; h.tit++; h.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${L.clubs[id].n}.` }) } }) });
   Object.values(L.hum).forEach(h => { const c = L.clubs[L.pl[h.pid].c], t = T[c.dv], i = t.findIndex(x => x.id === c.id); if (i === 0) hito(L, h, 'camp', `¡Campeón de ${DIVS[c.dv]}!`, `${c.n} · temporada ${L.temp}`, 1); if (c.dv > 0 && i < SUBEN) hito(L, h, 'asc', `¡Ascenso a ${DIVS[c.dv - 1]}!`, `${c.n} · temporada ${L.temp}`, 1) });
   const nuevos = L.divs.map(ids => ids.slice());
@@ -1178,7 +1301,7 @@ function finTemporada(L) {
     const bajan = T[d].slice(-SUBEN).map(x => x.id), suben = T[d + 1].slice(0, SUBEN).map(x => x.id);
     nuevos[d] = nuevos[d].filter(id => !bajan.includes(id)).concat(suben);
     nuevos[d + 1] = nuevos[d + 1].filter(id => !suben.includes(id)).concat(bajan);
-    suben.forEach(id => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; cc.caja += PREMIO_ASC[d + 1]; D.hist.push({ n: L.total, temp: L.temp, t: `Ascendió a ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_ASC[d + 1]} para la caja).` }) } });
+    suben.forEach(id => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; cc.caja += PREMIO_ASC[d + 1]; hitoDT(L, D, 'asc', `¡Ascenso a ${DIVS[d]}!`, `${cc.n} · temporada ${L.temp}`); D.hist.push({ n: L.total, temp: L.temp, t: `Ascendió a ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_ASC[d + 1]} para la caja).` }) } });
     suben.forEach(id => { L.clubs[id].dv = d; mov(id, `ascendió a ${DIVS[d]}`, +3) });
     bajan.forEach(id => { L.clubs[id].dv = d + 1; mov(id, `descendió a ${DIVS[d + 1]}`, -3) });
   }
@@ -1213,6 +1336,7 @@ function censurar(txt) {
 const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
 
 const API = {
+  evento, MISIONES, misionesDe, PRODE_PREMIO, PRENSA_OP, latamCalc, premioLatam, temporadaHumanos, HINCHAS, CHARLAS,
   SUENOS, FAMA_NIV, famaNivel, SPONSORS, MOMENTOS, CLAVE_OP, CLAVE_TXT, resolverClave, calificar,
   PREMIO_INVITAR, premioInvitar, invitadoListo, rankingLiga, avisosEnVivo, amistoso, darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,

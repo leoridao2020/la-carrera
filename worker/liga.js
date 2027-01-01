@@ -97,6 +97,8 @@ export class Liga extends DurableObject {
   async darEdicion(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.darEdicion(this.L, o.uid); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
   async invitadoListo(o) { await this.preparar(o); return M.invitadoListo(this.L, o.uid, o.rol) }
   async premioInvitar(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.premioInvitar(this.L, o.uid, o.rol, o.txt); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
+  async temporadaInfo(o) { await this.preparar(o); const L = this.L; return { co: L.co, temp: L.tempHum ? L.tempHum.temp : 0, lista: L.tempHum ? L.tempHum.lista : [], leyendas: Object.values(L.hum).filter(h => (h.fama || 0) >= 150000).map(h => ({ n: h.nombre, co: L.co, c: L.clubs[L.pl[h.pid].c].n })) } }
+  async premioLatam(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.premioLatam(this.L, o.uid, o.tipo, o.temp); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
   async ranking(o) { await this.preparar(o); return M.rankingLiga(this.L) }
   // El creador del juego le saca el club a un DT (pago devuelto).
   async quitarClub(o) { await this.preparar(o); const antes = new Set(this.L.news), r = M.quitarClub(this.L, o.uid, o.cid, o.motivo); if (r.ok) { this.guardar(); this.avisosNuevos(antes) } return r }
