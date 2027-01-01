@@ -1183,20 +1183,39 @@ function cardIdeal(Lg, dv) {
    ${lista && lista.length ? `<div class="pitch">${['DEL', 'MED', 'DEF', 'ARQ'].map(pos => `<div class="ln">${lin(pos).map(chip).join('')}</div>`).join('')}</div><p class="mut" style="font-size:14px;margin-top:8px">${modo === 'fecha' ? 'Los mejores calificados de la última fecha.' : 'Los mejores promedios de la temporada (con un mínimo de partidos).'}</p>` : `<p class="mut">${modo === 'fecha' ? (live || Lg.medio ? 'Se arma cuando termina la fecha.' : 'Todavía no se jugó ninguna fecha.') : 'Todavía no hay suficientes partidos.'}</p>`}
    ${pr ? `<p style="margin-top:10px">🏅 <b>Temporada ${ult.temp}:</b> ${pr.gol ? `goleador ${esc(Lg.pl[pr.gol.i].n)} (${pr.gol.g})` : ''}${pr.mejor ? ` · mejor jugador ${esc(Lg.pl[pr.mejor.i].n)} (${String(pr.mejor.v).replace('.', ',')})` : ''}</p>` : ''}</div>`;
 }
+const TGRUPOS = [['rend', '⚽ Rendimiento', ['bot', 'ent', 'nut', 'rep'], 'Te hacen mejor jugador. Lo contratado se paga por fecha, del sueldo, y se cancela cuando quieras.'],
+  ['dia', '⚡ Del día', ['beb', 'mas', 'vid', 'kin'], 'Para usar hoy: energía, entrenar mejor o curarte.'],
+  ['fama', '📱 Fama', ['fot', 'cm'], 'Más seguidores: con más seguidores llegan los sponsors, que te pagan por fecha.'],
+  ['sol', '❤️ Solidario', ['don'], 'Donaciones para tu barrio: suman prestigio y seguidores, y salen en las novedades de la liga.'],
+  ['pre', '✨ Lujos', ['pre'], 'No te hacen mejor jugador, pero se ven en tu perfil y en el ranking.']];
 function vistaTienda(Lg) {
-  const h = yo(), p = Lg.pl[h.pid], nx = M.proxima(Lg);
-  const cats = [['rep', '🤝 Representante', 'Se paga por fecha. Te consigue una oferta más cada vez, sueldos un 15% más altos, y ofertas también en las fechas 10 y 29.'], ['bot', '👟 Botines', 'Suman nivel en los partidos (y para ganarte el puesto). Te quedás con los mejores que compres.'], ['ent', '🏋️ Entrenador personal', 'Se paga por fecha, del sueldo. Lo podés cancelar cuando quieras.'], ['nut', '🥗 Nutricionista', 'Se paga por fecha, del sueldo.'], ['kin', '🚑 Salud', ''], ['mas', '💆 Recuperación', ''], ['pre', '✨ Prestigio', 'No te hacen mejor jugador, pero se ven en tu perfil y en el ranking.']];
+  const h = yo(), p = Lg.pl[h.pid], nx = M.proxima(Lg), modo = S.tmodo || 'juego', g = S.tcat || 'todo', of = M.TX[M.ofertaDia(Lg)];
   const est = it => {
-    if (it.cat === 'bot') return h.it.bot === it.id ? '<span class="chip y">Los tenés</span>' : (h.it.bot && M.TX[h.it.bot].bon >= it.bon) ? '<span class="mut">Ya tenés mejores</span>' : null;
-    if (it.sub) return h.it[it.cat] === it.id ? `<span class="chip y">Contratado</span> <button class="sm no" data-act="cancelar" data-cat="${it.cat}">Cancelar</button>` : null;
+    if (it.cat === 'bot') return h.it.bot === it.id ? '<span class="chip y">Los tenés</span>' : (h.it.bot && M.TX[h.it.bot].bon >= it.bon) ? '<span class="chip">Tenés mejores</span>' : null;
+    if (it.sub) return h.it[it.cat] === it.id ? `<span class="chip y">Contratado</span><button class="sm no" data-act="cancelar" data-cat="${it.cat}">Cancelar</button>` : null;
     if (it.cat === 'pre') return h.it.pre.includes(it.id) ? '<span class="chip y">Lo tenés</span>' : null;
-    if (it.cat === 'kin' && !(p.les > 0)) return '<span class="mut">Solo si estás lesionado</span>';
-    if (it.cat === 'mas' && h.mas === nx) return '<span class="mut">Ya hoy</span>';
+    if (it.cat === 'don') return h.it.pre.includes(it.id) ? '<span class="chip y">❤️ Donado</span>' : null;
+    if (it.cat === 'kin' && !(p.les > 0)) return '<span class="chip">Solo si estás lesionado</span>';
+    if (it.cat === 'mas' && h.mas === nx) return '<span class="chip">Ya hoy</span>';
+    if (it.cat === 'beb' && h.beb === nx) return '<span class="chip">Ya hoy</span>';
+    if (it.cat === 'vid') return h.vid === nx ? '<span class="chip y">Listo para hoy</span>' : h.hoy && h.hoy.n === nx ? '<span class="chip">Mañana</span>' : null;
+    if (it.cat === 'fot' && h.fot === Lg.total) return '<span class="chip">Ya en esta fecha</span>';
     return null;
   };
-  return `<div class="grid g2" style="margin-bottom:16px">${cardEstilo(Lg)}</div><p class="mut">Tenés <b class="acc">${fm(h.plata)}</b>. Cobrás ${fm(h.sueldo)} por fecha, más premios por goles, asistencias, victorias y por ser la figura. Todo es plata del juego.</p>
-  <div class="grid g2">${cats.map(([k, n, d]) => `<div class="card"><h3>${n}</h3>${d ? `<p class="mut" style="font-size:15px">${d}</p>` : ''}
-   ${M.TIENDA.filter(it => it.cat === k).map(it => { const e = est(it); return `<div class="it"><div>${it.e ? it.e + ' ' : ''}<b>${esc(it.n)}</b><br><span class="mut" style="font-size:15px">${it.d ? esc(it.d) + ' · ' : ''}${fm(it.p)}${it.sub ? ' por fecha' : ''}${it.pr ? ` · +${it.pr} de prestigio` : ''}</span></div><div>${e || `<button class="sm ${h.plata >= it.p ? 'pri' : ''}" data-act="comprar" data-id="${it.id}" ${h.plata < it.p ? 'disabled' : ''}>${it.sub ? 'Contratar' : 'Comprar'}</button>`}</div></div>` }).join('')}</div>`).join('')}</div>`;
+  const tile = it => { const e = est(it), pr = M.precioTienda(Lg, it), ok = /chip y/.test(e || '');
+    return `<div class="tt${ok ? ' ok' : ''}${pr < it.p ? ' of' : ''}"><div class="te">${it.e || '🛍️'}</div><b>${esc(it.n)}</b><small>${it.d ? esc(it.d) : ''}${it.pr ? `${it.d ? ' · ' : ''}+${it.pr} de prestigio` : ''}</small>
+     <div class="tp">${pr < it.p ? `<s>${fm(it.p)}</s> ` : ''}<b>${fm(pr)}</b>${it.sub ? ' <span>por fecha</span>' : ''}</div>
+     <div class="tb">${e || `<button class="sm ${h.plata >= pr ? 'pri' : ''}" data-act="comprar" data-id="${it.id}" ${h.plata < pr ? 'disabled' : ''}>${it.sub ? 'Contratar' : it.cat === 'don' ? 'Donar' : 'Comprar'}</button>`}</div></div>` };
+  const col = M.TIENDA.filter(it => it.cat === 'pre' || it.cat === 'don'), tengo = col.filter(it => h.it.pre.includes(it.id));
+  const tabs = `<div class="opts" style="margin-bottom:12px"><button class="${modo === 'juego' ? 'sel' : ''}" data-tmodo="juego">🪙 Con plata del juego</button><button class="${modo === 'estilo' ? 'sel' : ''}" data-tmodo="estilo">⭐ Estilo</button></div>`;
+  if (modo === 'estilo') return tabs + `<div class="grid g2">${cardEstilo(Lg)}</div>`;
+  const grupos = TGRUPOS.filter(x => g === 'todo' || x[0] === g);
+  return tabs + `<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="mut" style="font-size:13px">Tu plata del juego</div><div class="big acc">${fm(h.plata)}</div></div><div class="mut" style="font-size:13px;text-align:right">Cobrás ${fm(h.sueldo)} por fecha<br>más premios por jugar bien</div></div>
+   ${of ? `<div class="ofd"><span style="font-size:26px">${of.e}</span><div><b>🔥 Oferta de la fecha: ${esc(of.n)}</b><br><span class="mut" style="font-size:13px">${Math.round(M.OFERTA_DESC * 100)}% menos: ${fm(M.precioTienda(Lg, of))} en vez de ${fm(of.p)} · cambia con cada fecha</span></div></div>` : ''}
+   <div style="margin-top:10px"><div class="mut" style="font-size:13px;margin-bottom:4px">Tu colección · ${tengo.length} de ${col.length}</div><div class="colec">${col.map(it => `<span title="${esc(it.n)}" class="${h.it.pre.includes(it.id) ? '' : 'no'}">${it.e}</span>`).join('')}</div></div></div>
+   <div class="opts" style="margin-bottom:12px">${[['todo', 'Todo'], ...TGRUPOS.map(x => [x[0], x[1]])].map(([k, n]) => `<button class="sm ${g === k ? 'sel' : ''}" data-tcat="${k}">${n}</button>`).join('')}</div>
+   ${grupos.map(([k, n, cats, d]) => `<div class="card" style="margin-bottom:12px"><h3>${n}</h3><p class="mut" style="font-size:13.5px">${d}</p><div class="tgrid">${M.TIENDA.filter(it => cats.includes(it.cat)).map(tile).join('')}</div></div>`).join('')}
+   <p class="mut" style="font-size:13px">Todo lo de esta parte se paga con plata del juego, nunca con plata real.</p>`;
 }
 
 function cardSeleccion(Lg, h) {
@@ -1508,6 +1527,8 @@ document.addEventListener('click', ev => {
   if (b.dataset.cdv) { leerEdit(); S.clubDv = +b.dataset.cdv; render(); return }
   if (b.dataset.merc) { S.merc = b.dataset.merc; render(); return }
   if (b.dataset.ideal) { S.ideal = b.dataset.ideal; render(); return }
+  if (b.dataset.tmodo) { S.tmodo = b.dataset.tmodo; render(); return }
+  if (b.dataset.tcat) { S.tcat = b.dataset.tcat; render(); return }
   if (b.dataset.vcopa != null) { S.vivoCopa = !!+b.dataset.vcopa; render(); return }
   if (b.dataset.lmodo) { S.ligaModo = b.dataset.lmodo; render(); return }
   if (b.dataset.htf) { S.ht.f = b.dataset.htf; render(); return }

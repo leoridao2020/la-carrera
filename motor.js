@@ -90,25 +90,42 @@ function ponerDorsal(L, h, c) {
 
 // Tienda. Todo se paga con plata del juego.
 const TIENDA = [
-  { id: 'b1', cat: 'bot', n: 'Botines buenos', p: 2500, bon: 1, d: '+1 de nivel en los partidos' },
-  { id: 'b2', cat: 'bot', n: 'Botines profesionales', p: 20000, bon: 2, d: '+2 de nivel en los partidos' },
-  { id: 'b3', cat: 'bot', n: 'Botines de elite', p: 100000, bon: 3, d: '+3 de nivel en los partidos' },
-  { id: 'e1', cat: 'ent', n: 'Entrenador de barrio', p: 400, sub: 1, mul: 1.3, d: 'Entrenás un 30% mejor' },
-  { id: 'e2', cat: 'ent', n: 'Entrenador profesional', p: 3000, sub: 1, mul: 1.6, d: 'Entrenás un 60% mejor' },
-  { id: 'e3', cat: 'ent', n: 'Entrenador de selección', p: 12000, sub: 1, mul: 2, d: 'Entrenás el doble' },
-  { id: 'n1', cat: 'nut', n: 'Nutricionista', p: 300, sub: 1, nv: 1, d: 'Te cansás menos, recuperás más y te lesionás menos' },
-  { id: 'n2', cat: 'nut', n: 'Equipo de nutrición', p: 2500, sub: 1, nv: 2, d: 'Todavía menos cansancio y lesiones' },
-  { id: 'r1', cat: 'rep', n: 'Representante', p: 800, sub: 1, d: 'Te consigue más ofertas (también en las fechas 10 y 29) y sueldos un 15% más altos' },
-  { id: 'k1', cat: 'kin', n: 'Kinesiólogo', p: 2000, d: 'Si estás lesionado, volvés para la próxima fecha' },
-  { id: 'm1', cat: 'mas', n: 'Masajes', p: 500, d: '+25 de energía (una vez por día)' },
+  { id: 'b1', cat: 'bot', n: 'Botines buenos', p: 2500, bon: 1, e: '👟', d: '+1 de nivel en los partidos' },
+  { id: 'b2', cat: 'bot', n: 'Botines profesionales', p: 20000, bon: 2, e: '👟', d: '+2 de nivel en los partidos' },
+  { id: 'b3', cat: 'bot', n: 'Botines de elite', p: 100000, bon: 3, e: '👟', d: '+3 de nivel en los partidos' },
+  { id: 'e1', cat: 'ent', n: 'Entrenador de barrio', p: 400, sub: 1, mul: 1.3, e: '🧢', d: 'Entrenás un 30% mejor' },
+  { id: 'e2', cat: 'ent', n: 'Entrenador profesional', p: 3000, sub: 1, mul: 1.6, e: '📋', d: 'Entrenás un 60% mejor' },
+  { id: 'e3', cat: 'ent', n: 'Entrenador de selección', p: 12000, sub: 1, mul: 2, e: '🏅', d: 'Entrenás el doble' },
+  { id: 'n1', cat: 'nut', n: 'Nutricionista', p: 300, sub: 1, nv: 1, e: '🥗', d: 'Te cansás menos, recuperás más y te lesionás menos' },
+  { id: 'n2', cat: 'nut', n: 'Equipo de nutrición', p: 2500, sub: 1, nv: 2, e: '🍎', d: 'Todavía menos cansancio y lesiones' },
+  { id: 'r1', cat: 'rep', n: 'Representante', p: 800, sub: 1, e: '🤝', d: 'Te consigue más ofertas (también en las fechas 10 y 29) y sueldos un 15% más altos' },
+  { id: 'c1', cat: 'cm', n: 'Community manager', p: 1000, sub: 1, fa: 40, e: '📲', d: 'Te maneja las redes: +40 seguidores por fecha' },
+  { id: 'k1', cat: 'kin', n: 'Kinesiólogo', p: 2000, e: '🚑', d: 'Si estás lesionado, volvés para la próxima fecha' },
+  { id: 'm1', cat: 'mas', n: 'Masajes', p: 500, e: '💆', d: '+25 de energía (una vez por día)' },
+  { id: 'd1', cat: 'beb', n: 'Bebida isotónica', p: 200, e: '🧃', d: '+10 de energía (una vez por día)' },
+  { id: 'd2', cat: 'vid', n: 'Video análisis', p: 600, e: '🎥', d: 'Hoy tu entrenamiento rinde un 25% más (compralo antes de entrenar)' },
+  { id: 'd3', cat: 'fot', n: 'Sesión de fotos', p: 1500, fa: 100, e: '📸', d: '+100 seguidores (una vez por fecha)' },
+  { id: 'o1', cat: 'don', n: 'Pelotas para tu barrio', p: 3000, pr: 2, fa: 100, e: '⚽', d: 'Donación al club donde empezaste' },
+  { id: 'o2', cat: 'don', n: 'Camisetas para una escuelita', p: 15000, pr: 5, fa: 300, e: '👕', d: 'Para los chicos de una escuelita de fútbol' },
+  { id: 'o3', cat: 'don', n: 'Comedor del barrio', p: 60000, pr: 12, fa: 800, e: '🍲', d: 'Ayudás a que coman todos los días' },
+  { id: 'o4', cat: 'don', n: 'Cancha para el barrio', p: 250000, pr: 30, fa: 2000, e: '🏟️', d: 'Una cancha nueva con tu nombre' },
   { id: 'x1', cat: 'pre', n: 'Bicicleta', p: 1500, pr: 1, e: '🚲' },
+  { id: 'x8', cat: 'pre', n: 'Celular nuevo', p: 2500, pr: 1, e: '📱' },
   { id: 'x2', cat: 'pre', n: 'Moto', p: 8000, pr: 3, e: '🛵' },
+  { id: 'x9', cat: 'pre', n: 'Reloj de lujo', p: 15000, pr: 4, e: '⌚' },
   { id: 'x3', cat: 'pre', n: 'Auto usado', p: 40000, pr: 8, e: '🚗' },
   { id: 'x4', cat: 'pre', n: 'Departamento', p: 200000, pr: 20, e: '🏢' },
   { id: 'x5', cat: 'pre', n: 'Casa con pileta', p: 800000, pr: 50, e: '🏡' },
   { id: 'x6', cat: 'pre', n: 'Auto deportivo', p: 1500000, pr: 70, e: '🏎️' },
-  { id: 'x7', cat: 'pre', n: 'Mansión', p: 4000000, pr: 120, e: '🏰' }];
+  { id: 'xa', cat: 'pre', n: 'Lancha', p: 2500000, pr: 90, e: '🛥️' },
+  { id: 'x7', cat: 'pre', n: 'Mansión', p: 4000000, pr: 120, e: '🏰' },
+  { id: 'xb', cat: 'pre', n: 'Avión privado', p: 8000000, pr: 200, e: '🛩️' },
+  { id: 'xc', cat: 'pre', n: 'Isla privada', p: 20000000, pr: 400, e: '🏝️' }];
 const TX = {}; TIENDA.forEach(t => TX[t.id] = t);
+// Oferta del día: una cosa de la tienda sale 30% menos; cambia con cada fecha.
+const OFERTA_OK = TIENDA.filter(t => !t.sub && t.cat !== 'kin' && t.p >= 1500 && t.p <= 4000000).map(t => t.id), OFERTA_DESC = .3;
+const ofertaDia = L => OFERTA_OK[((L.total + 1) * 7 + (L.temp || 1) * 3) % OFERTA_OK.length];
+const precioTienda = (L, it) => it.id === ofertaDia(L) ? Math.round(it.p * (1 - OFERTA_DESC)) : it.p;
 
 // ===================== nombres y jugadores de la IA =====================
 const pname = (r, lg) => pick(NOM[lg], r) + ' ' + pick(APE[lg], r);
@@ -183,7 +200,7 @@ function rivales(L) {
 const esClasico = (L, h, a) => L.clubs[h].riv === a;
 const prestigio = h => (h.it.pre || []).reduce((s, id) => s + TX[id].pr, 0) + (h.tit || 0) * 15 + (h.premios || []).length * 10 + (h.clasicos || 0) * 2;
 function salario(L, dv, nv) { return Math.max(100, Math.round(BASE[dv] * PX[L.co].cf * cl(1 + (nv - MEDIA[dv]) / 25, .6, 2.5) / 50) * 50) }
-const ganancia = (h, a, L) => { const v = h.atr[a]; let g = 2.2 * ((99 - v) / 54) ** 2; const e = h.it.ent ? TX[h.it.ent].mul : 1; g *= e; if (h.en < 35) g *= .5;
+const ganancia = (h, a, L) => { const v = h.atr[a]; let g = 2.2 * ((99 - v) / 54) ** 2; const e = h.it.ent ? TX[h.it.ent].mul : 1; g *= e; if (L && h.vid === proxima(L)) g *= 1.25; if (h.en < 35) g *= .5;
   if (L) { const c = L.clubs[L.pl[h.pid].c]; if (c && c.dt && c.ob && c.ob.cen) g *= 1 + .1 * c.ob.cen } return r2(Math.min(g, 99 - v)) };
 const gasto = h => h.it.nut === 'n2' ? 6 : h.it.nut === 'n1' ? 9 : 12;
 const recupera = h => h.it.nut === 'n2' ? 45 : h.it.nut === 'n1' ? 40 : 30;
@@ -271,14 +288,18 @@ function accion(L, uid, a) {
     return { ok: 1, msg: `Descansaste: +${h.en - antes} de energía.` };
   }
   if (t === 'comprar') {
-    const it = TX[a.id]; if (!it) return { err: 'Eso no existe.' };
-    if (h.plata < it.p) return { err: 'No te alcanza la plata.' };
+    const it = TX[a.id]; if (!it) return { err: 'Eso no existe.' }; const pr = precioTienda(L, it);
+    if (h.plata < pr) return { err: 'No te alcanza la plata.' };
     if (it.cat === 'bot') { if (h.it.bot && TX[h.it.bot].bon >= it.bon) return { err: 'Ya tenés botines iguales o mejores.' }; h.it.bot = it.id; sync(L, h) }
     else if (it.sub) { if (h.it[it.cat] === it.id) return { err: 'Ya lo tenés contratado.' }; h.it[it.cat] = it.id; h.plata -= it.p; return { ok: 1, msg: `Contrataste: ${it.n}. Se cobra ${it.p} por fecha (ya pagaste la primera).` } }
     else if (it.cat === 'kin') { if (p.les <= 0) return { err: 'No estás lesionado.' }; p.les = Math.min(p.les, 1) }
     else if (it.cat === 'mas') { if (h.mas === nx) return { err: 'Ya te hiciste masajes hoy.' }; if (h.en >= 100) return { err: 'Tenés la energía al máximo.' }; h.mas = nx; h.en = Math.min(100, h.en + 25) }
     else if (it.cat === 'pre') { if (h.it.pre.includes(it.id)) return { err: 'Ya lo tenés.' }; h.it.pre.push(it.id); if (it.pr >= 20) noticia(L, `${h.nombre} se compró: ${it.n} ${it.e}`, uid) }
-    h.plata -= it.p; return { ok: 1, msg: `Compraste: ${it.n}.` };
+    else if (it.cat === 'don') { if (h.it.pre.includes(it.id)) return { err: 'Ya lo donaste.' }; h.it.pre.push(it.id); h.fama = (h.fama || 0) + it.fa; noticia(L, `❤️ ${h.nombre} donó: ${it.n.toLowerCase()} ${it.e}`, uid) }
+    else if (it.cat === 'beb') { if (h.beb === nx) return { err: 'Ya tomaste una hoy.' }; if (h.en >= 100) return { err: 'Tenés la energía al máximo.' }; h.beb = nx; h.en = Math.min(100, h.en + 10) }
+    else if (it.cat === 'vid') { if (h.hoy && h.hoy.n === nx) return { err: 'Hoy ya entrenaste: compralo mañana antes de entrenar.' }; if (h.vid === nx) return { err: 'Ya lo tenés para hoy.' }; h.vid = nx }
+    else if (it.cat === 'fot') { const k = L.total; if (h.fot === k) return { err: 'Ya hiciste una sesión de fotos en esta fecha.' }; h.fot = k; h.fama = (h.fama || 0) + it.fa }
+    h.plata -= pr; return { ok: 1, msg: `Compraste: ${it.n}${pr < it.p ? ' (con descuento)' : ''}.` };
   }
   if (t === 'especialidad') {
     const e = ESPEC[h.pos].find(x => x[0] === a.id); if (!e) return { err: 'Esa especialidad no es de tu posición.' };
@@ -287,7 +308,7 @@ function accion(L, uid, a) {
     h.esp.push(e[0]); h.hist.push({ n: L.total, temp: L.temp, t: `Aprendió una especialidad: ${e[1]}.` }); noticia(L, `${h.nombre} ahora es ${e[1].toLowerCase()}.`, uid);
     return { ok: 1, msg: `¡Nueva especialidad: ${e[1]}! ${e[3]}.` };
   }
-  if (t === 'cancelar') { const cat = a.cat; if (!['ent', 'nut', 'rep'].includes(cat) || !h.it[cat]) return { err: 'No tenés eso contratado.' }; const n = TX[h.it[cat]].n; delete h.it[cat]; return { ok: 1, msg: `Cancelaste: ${n}.` } }
+  if (t === 'cancelar') { const cat = a.cat; if (!['ent', 'nut', 'rep', 'cm'].includes(cat) || !h.it[cat]) return { err: 'No tenés eso contratado.' }; const n = TX[h.it[cat]].n; delete h.it[cat]; return { ok: 1, msg: `Cancelaste: ${n}.` } }
   if (t === 'aceptar' || t === 'rechazar') {
     const o = h.ofertas.find(x => x.id === a.id); if (!o) return { err: 'Esa oferta ya no está.' };
     if (t === 'rechazar') { h.ofertas = h.ofertas.filter(x => x !== o); return { ok: 1, msg: 'Rechazaste la oferta.' } }
@@ -1155,7 +1176,7 @@ function segundoTiempo(L) {
     }
     h.plata += h.sueldo + premio;
     let gastos = 0;
-    ['ent', 'nut', 'rep'].forEach(cat => { const id = h.it[cat]; if (!id) return; const it = TX[id]; if (h.plata >= it.p) { h.plata -= it.p; gastos += it.p } else { delete h.it[cat]; noticia(L, `No te alcanzó la plata y se canceló: ${it.n}.`, h.uid) } });
+    ['ent', 'nut', 'rep', 'cm'].forEach(cat => { const id = h.it[cat]; if (!id) return; const it = TX[id]; if (h.plata >= it.p) { h.plata -= it.p; gastos += it.p; if (it.fa) h.fama = (h.fama || 0) + it.fa } else { delete h.it[cat]; noticia(L, `No te alcanzó la plata y se canceló: ${it.n}.`, h.uid) } });
     h.en = Math.min(100, h.en + 15);
     h.ultimo = { n, jugo: !!j, premio, det, gastos, sueldo: h.sueldo, les: p.les > 0 };
     const ev = evento(k); if (ev && premio) { h.plata += premio * (ev.x - 1); h.ultimo.premio += premio * (ev.x - 1); h.ultimo.det.push('¡fecha de gala!') }
@@ -1451,7 +1472,7 @@ const API = {
   evento, MISIONES, misionesDe, PRODE_PREMIO, PRENSA_OP, latamCalc, premioLatam, temporadaHumanos, HINCHAS, CHARLAS,
   SUENOS, FAMA_NIV, famaNivel, SPONSORS, MOMENTOS, CLAVE_OP, CLAVE_TXT, resolverClave, calificar,
   PREMIO_INVITAR, premioInvitar, invitadoListo, rankingLiga, avisosEnVivo, amistoso, darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,
-  VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
+  VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, ofertaDia, precioTienda, OFERTA_DESC, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
   activo, proxima, prestigio, salario, humanosEn, proximaHora, debidas,
   TACS, OBRAS, CAMISETAS, ESC_FORMAS, ESC_DIS, ESC_SIM, CAM_PREM, FORMA_PREM, SIM_PREM, PRECIO_EDIT_USD, PL_MIN, PL_MAX, BANCO_MAX, ROJO_MAX, DIV_INICIO, DIV_COMPRA, PRECIO_USD, CAJA_INI, PREMIO_PERSONA,
