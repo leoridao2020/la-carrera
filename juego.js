@@ -815,6 +815,46 @@ const MOMENTOS_DT = ['compra', 'v1', 'clasico', 'asc', 'camp'];
 
 // ===================== Partido animado, contra amigos, historia y estilo (pantallas) =====================
 // ---- Cancha animada con relato ----
+// Si los colores de los dos equipos se parecen, el visitante usa su segundo color.
+function colAway(a, b) {
+  const p = s => /^#[0-9a-f]{6}$/i.test(s || '') ? [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)) : [128, 128, 128];
+  const d = (x, y) => { const A = p(x), B = p(y); return Math.abs(A[0] - B[0]) + Math.abs(A[1] - B[1]) + Math.abs(A[2] - B[2]) };
+  return d(a.c1, b.c1) < 110 ? b.c2 : b.c1;
+}
+// Colores que se vean sobre el fondo oscuro: si la camiseta es muy oscura, se usa el otro color.
+function coloresVivo(ch, ca) {
+  const p = s => /^#[0-9a-f]{6}$/i.test(s || '') ? [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)) : [128, 128, 128], L = s => { const x = p(s); return .299 * x[0] + .587 * x[1] + .114 * x[2] };
+  const v = (a, b) => L(a) >= 60 ? a : L(b) >= 60 ? b : '#cfd8d3', h = v(ch.c1, ch.c2), a0 = colAway(ch, ca), a = v(a0, a0 === ca.c1 ? ca.c2 : ca.c1);
+  return [h, a === h ? (h === ca.c2 ? ca.c1 : ca.c2) : a];
+}
+// Marcador tipo transmisión: escudos, resultado, minuto, goleadores y línea de tiempo con los goles.
+function marcadorVivo(Lg, m, min, est, sub, info, pid, pie) {
+  const ch = Lg.clubs[m.h], ca = Lg.clubs[m.a], [cH, cA] = coloresVivo(ch, ca), g = golesHasta(m, min), hasta = est === 'fin' ? 999 : min;
+  const goles = s => { const by = new Map(); m.ev.filter(e => e[1] === 'gol' && e[2] === s && e[0] <= hasta).forEach(e => by.set(e[3], (by.get(e[3]) || []).concat(e[0])));
+    return [...by].map(([i, ms]) => `<div${i === pid ? ' class="acc"' : ''}>⚽ ${apellido(Lg.pl[i].n)} ${ms.map(x => x + "'").join(', ')}</div>`).join('') + m.ev.filter(e => e[1] === 'roja' && e[2] === s && e[0] <= hasta).map(e => `<div>🟥 ${apellido(Lg.pl[e[3]].n)} ${e[0]}'</div>`).join('') };
+  const marcas = m.ev.filter(e => (e[1] === 'gol' || e[1] === 'roja') && e[0] <= hasta).map(e => `<i class="mk" style="left:${Math.min(100, e[0] / 90 * 100)}%;background:${e[2] ? cA : cH}" title="${e[0]}'">${e[1] === 'gol' ? '⚽' : '🟥'}</i>`).join('');
+  const pill = est === 'et' ? '<span class="mv-min et">ENTRETIEMPO</span>' : est === 'fin' ? '<span class="mv-min fin">FINAL</span>' : `<span class="mv-min"><i></i>EN VIVO · ${min}'</span>`;
+  const lado = (c, s) => `<div class="mv-eq">${escudo(c, 50)}<b>${esc(c.n)}</b><small>${info(s)}</small></div>`, gl0 = goles(0), gl1 = goles(1);
+  return `<div class="card mv" style="--h:${cH};--a:${cA}"><div class="mv-sub">${sub}</div>
+   <div class="mv-row">${lado(ch, 0)}<div class="mv-sc"><div class="mv-g">${g[0]}<span>-</span>${g[1]}</div>${pill}</div>${lado(ca, 1)}</div>
+   ${gl0 || gl1 ? `<div class="mv-gl"><div>${gl0}</div><div style="text-align:right">${gl1}</div></div>` : ''}
+   <div class="mv-tl"><div class="mv-tlb"><i style="width:${est === 'fin' ? 100 : Math.min(100, min / 90 * 100)}%"></i></div><span class="mv-ht"></span>${marcas}</div>
+   <div class="mv-tlx"><span>0'</span><span>45'</span><span>90'</span></div>${pie || ''}</div>`;
+}
+// Minuto a minuto: cada jugada con el color de su equipo; el más nuevo arriba.
+function eventosVivo(Lg, m, min, pid) {
+  const ch = Lg.clubs[m.h], [cH, cA] = coloresVivo(ch, Lg.clubs[m.a]), evs = m.ev.filter(e => e[0] <= min).slice().reverse(); let paso = false;
+  const filas = evs.map(e => { let d = ''; if (!paso && min > 45 && e[0] <= 45) { paso = true; d = '<div class="ev-div">Entretiempo</div>' }
+    return d + `<div class="ev2 ${e[3] === pid || e[4] === pid ? 'yo' : ''} ${e[1] === 'gol' ? 'gol' : ''}" style="--c:${e[2] ? cA : cH}"><span class="m">${e[0]}'</span><span>${evTxt(Lg, e, m)}</span></div>` });
+  return `<div class="card"><h3>📋 Minuto a minuto</h3>${evs.length ? verMas(filas, 8, 'Ver todas las jugadas') : '<p class="mut">Recién arranca…</p>'}${min > 45 && !paso ? '<div class="ev-div">Entretiempo</div>' : ''}<div class="ev-div">Arrancó el partido</div></div>`;
+}
+// Los otros partidos: una fila por partido; si hubo gol hace poco, el resultado titila.
+function otrosVivo(Lg, lista, min, titulo, live, pen) {
+  return `<div class="card"><h3>${titulo}</h3>${lista.map(x => { const gg = golesHasta(x, min), ult = x.ev.filter(e => e[1] === 'gol' && e[0] <= min).pop(), nuevo = live && ult && min - ult[0] <= 3;
+    return `<div class="ot${nuevo ? ' nuevo' : ''}"><span class="ot-n">${esc(Lg.clubs[x.h].n)}</span>${escudo(Lg.clubs[x.h], 18)}<b class="ot-s">${nuevo ? '⚽ ' : ''}${gg[0]} - ${gg[1]}${pen && x.pen != null ? ' (p)' : ''}</b>${escudo(Lg.clubs[x.a], 18)}<span class="ot-n">${esc(Lg.clubs[x.a].n)}</span></div>` }).join('')}
+   ${live ? '<p class="mut" style="font-size:12.5px;margin:8px 0 0">Se actualizan solos · el resultado titila cuando hay gol</p>' : ''}</div>`;
+}
+
 const hashN = (...a) => { let h = 2166136261; a.join('|').split('').forEach(ch => { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) }); return (h >>> 0) / 4294967296 };
 const RELATO = {
   gol: ['¡GOOOOOL! ¡{n} la manda a guardar!', '¡QUÉ GOLAZO de {n}! ¡Imposible para el arquero!', '¡Adentro! {n} no perdona', '¡Gol, gol, gol! ¡{n} la clavó!'],
@@ -826,29 +866,43 @@ const RELATO = {
   qui: ['¡Cruce salvador de {n}! Le sacó la pelota en el área'],
   nada: ['Se juega en la mitad de la cancha…', 'Los dos equipos se estudian', 'Toque, toque… buscan el hueco', 'Pelota dividida en el medio']
 };
-function canchaVivo(Lg, m, min, t0) {
-  const evs = m.ev.filter(e => e[0] <= min && ['gol', 'ata', 'pal', 'afu', 'ama', 'roja', 'qui'].includes(e[1])), e = evs[evs.length - 1], cerca = e && min - e[0] <= 2;
-  const nom = i => i == null ? '' : esc(apellido(Lg.pl[i].n)), ch = [Lg.clubs[m.h], Lg.clubs[m.a]];
-  let relato, svgJ = '';
+function canchaVivo(Lg, m, min, t0, pid) {
+  const evs = m.ev.filter(e => e[0] <= min && ['gol', 'ata', 'pal', 'afu', 'ama', 'roja', 'qui'].includes(e[1])), rec = evs.filter(x => min - x[0] <= 2), e = [...rec].reverse().find(x => x[1] === 'gol') || [...rec].reverse().find(x => x[1] === 'roja') || evs[evs.length - 1], cerca = e && min - e[0] <= 2;
+  const nom = i => i == null ? '' : esc(apellido(Lg.pl[i].n)), ch = [Lg.clubs[m.h], Lg.clubs[m.a]], col = [ch[0].c1, colAway(ch[0], ch[1])];
+  const borde = s => col[s] === ch[s].c1 ? ch[s].c2 : ch[s].c1, k = Math.floor(min / 2);
+  const rojos = new Set(m.ev.filter(x => x[1] === 'roja' && x[0] <= min).map(x => x[3]));
+  // Los 22 en la cancha, en su línea; se van moviendo un poco cada dos minutos y empujan cuando atacan.
+  const LX = { ARQ: 20, DEF: 80, MED: 142, DEL: 198 };
+  const equipo = s => { const lista = ((min <= 45 ? (m.tit || m.xi) : (m.en || m.xi))[s] || []).filter(i => !rojos.has(i)), ps = (m.ps && m.ps[s]) || {}, lin = {};
+    lista.forEach(i => { const q = ps[i] || Lg.pl[i].pos; (lin[q] = lin[q] || []).push(i) });
+    const emp = cerca ? (e[2] === s ? 26 : -8) : (hashN(m.h, k) < .5 === !s ? 12 : -4);
+    return Object.entries(lin).map(([q, ids]) => ids.map((i, j) => {
+      const x0 = (LX[q] || 140) + (q === 'ARQ' ? 0 : emp + (hashN(i, k) - .5) * 18), y = 14 + (j + 1) * 212 / (ids.length + 1) + (hashN(k, i) - .5) * 14, x = s ? 380 - x0 : x0, yo = i === pid;
+      return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle class="bob" r="${yo ? 8 : 6.5}" fill="${col[s]}" stroke="${yo ? '#fff' : borde(s)}" stroke-width="${yo ? 3 : 1.6}" style="animation-delay:-${(hashN(i) * 2.6).toFixed(2)}s"/>${yo ? `<rect x="-24" y="-24" width="48" height="13" rx="4" fill="#05150f" opacity=".85"/><text y="-14" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffd23f">${nom(i)}</text>` : ''}</g>`;
+    }).join('')).join('');
+  };
+  let relato, pelota = '', extra = '';
   if (cerca) {
-    const s = e[2], ar = s === 0, X = x => ar ? x : 380 - x, hs = hashN(m.h, m.a, e[0], e[1], e[3]), y0 = 60 + hs * 120, atk = ch[s], def = ch[1 - s];
-    const fin = { gol: [377, 105 + hs * 30], ata: [360, 115 + hs * 10], pal: [373, hs < .5 ? 100 : 140], afu: [386, hs < .5 ? 80 : 160], qui: [300, y0], ama: [230, y0], roja: [230, y0] }[e[1]];
-    const ini = [['ama', 'roja', 'qui'].includes(e[1]) ? 200 : 235 + hs * 30, y0], dur = 1.3, el = Math.max(0, (Date.now() - t0(e[0])) / 1000);
-    const anim = `@keyframes b${e[0]}${e[1]}{from{transform:translate(${X(ini[0])}px,${ini[1]}px)}to{transform:translate(${X(fin[0])}px,${fin[1]}px)}}`;
-    svgJ = `<style>${anim}</style><path d="M${X(ini[0])} ${ini[1]} Q${X((ini[0] + fin[0]) / 2)} ${Math.min(ini[1], fin[1]) - 30} ${X(fin[0])} ${fin[1]}" stroke="#ffd23f" stroke-width="2.5" fill="none" stroke-dasharray="6 5"/>
-     <circle cx="${X(ini[0])}" cy="${ini[1]}" r="9" fill="${atk.c1}" stroke="${atk.c2}" stroke-width="2"/><circle cx="${X(300)}" cy="${y0 - 25}" r="8" fill="${def.c1}" stroke="${def.c2}" stroke-width="2"/><circle cx="${X(318)}" cy="${y0 + 22}" r="8" fill="${def.c1}" stroke="${def.c2}" stroke-width="2"/><circle cx="${X(362)}" cy="120" r="8" fill="#ffd23f" stroke="#fff" stroke-width="2"/>
-     <g style="animation:b${e[0]}${e[1]} ${dur}s ease-out ${-el}s forwards"><text x="-9" y="6" font-size="18">⚽</text></g>`;
-    const f = RELATO[e[1]], k = Math.floor(hs * f.length); relato = f[k].replace('{n}', nom(e[3])).replace('{a}', nom(e[4]));
+    const s = e[2], X = x => s ? 380 - x : x, hs = hashN(m.h, m.a, e[0], e[1], e[3]), y0 = 60 + hs * 120;
+    const fin = { gol: [371, 108 + hs * 24], ata: [356, 112 + hs * 14], pal: [369, hs < .5 ? 101 : 139], afu: [384, hs < .5 ? 84 : 156], qui: [300, y0], ama: [230, y0], roja: [230, y0] }[e[1]];
+    const ini = [['ama', 'roja', 'qui'].includes(e[1]) ? 200 : 240 + hs * 40, y0], el = Math.max(0, (Date.now() - t0(e[0])) / 1000);
+    pelota = `<style>@keyframes b${e[0]}${e[1]}{from{transform:translate(${X(ini[0])}px,${ini[1]}px)}to{transform:translate(${X(fin[0])}px,${fin[1]}px)}}</style><path d="M${X(ini[0])} ${ini[1]} Q${X((ini[0] + fin[0]) / 2)} ${Math.min(ini[1], fin[1]) - 30} ${X(fin[0])} ${fin[1]}" stroke="#ffd23f" stroke-width="2.5" fill="none" stroke-dasharray="6 5" opacity=".9"/>
+     <g style="animation:b${e[0]}${e[1]} 1.3s ease-out ${-el}s forwards"><circle r="5.5" fill="#fff" stroke="#111" stroke-width="1.5"/></g>`;
+    if (e[1] === 'gol') extra = `<rect width="380" height="240" fill="${col[s]}" opacity=".18" class="flash"/><text x="190" y="136" text-anchor="middle" class="golazo">¡GOOOL!</text>`;
+    const f = RELATO[e[1]]; relato = f[Math.floor(hs * f.length)].replace('{n}', nom(e[3])).replace('{a}', nom(e[4]));
     if (e[1] === 'gol') { const p = Lg.pl[e[3]], H = p.h && Lg.hum[p.h]; if (H && H.festejo && M.ESTILO[H.festejo]) relato += ` ${M.ESTILO[H.festejo].e} ¡Festeja con ${M.ESTILO[H.festejo].n.replace('Festejo: ', '')}!` }
-  } else { const k = Math.floor(min / 3), ph = hashN(m.h, k); relato = RELATO.nada[Math.floor(ph * RELATO.nada.length)]; svgJ = `<g style="transform:translate(${150 + ph * 80}px,${80 + hashN(m.a, k) * 80}px);transition:transform 2s"><text x="-9" y="6" font-size="18">⚽</text></g>` }
-  const rayas = [...Array(10)].map((_, i) => `<rect x="${i * 38}" width="19" height="240" fill="#1f7343"/>`).join('');
-  return `<svg viewBox="0 0 380 240" width="100%" style="border-radius:12px;display:block;margin-top:10px"><rect width="380" height="240" fill="#1c6b3e"/>${rayas}<g fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2"><rect x="6" y="6" width="368" height="228"/><line x1="190" y1="6" x2="190" y2="234"/><circle cx="190" cy="120" r="30"/><rect x="6" y="70" width="46" height="100"/><rect x="328" y="70" width="46" height="100"/><rect x="2" y="100" width="4" height="40" stroke="#fff"/><rect x="374" y="100" width="4" height="40" stroke="#fff"/></g>${svgJ}</svg>
-   <div style="margin-top:8px;padding:8px 12px;border-radius:12px;background:${cerca && e[1] === 'gol' ? '#2a2a10' : '#0a2219'};border:1px solid ${cerca && e[1] === 'gol' ? 'var(--acc)' : 'var(--ln)'}"><b>🎙️ "${relato}"</b></div>`;
+  } else { const ph = hashN(m.h, k); relato = RELATO.nada[Math.floor(ph * RELATO.nada.length)]; pelota = `<g transform="translate(${(120 + ph * 140).toFixed(1)} ${(70 + hashN(m.a, k) * 100).toFixed(1)})"><circle r="5.5" fill="#fff" stroke="#111" stroke-width="1.5"/></g>` }
+  const rayas = [...Array(10)].map((_, i) => `<rect x="${i * 38}" width="19" height="240" fill="#1f7343"/>`).join(''), gol = cerca && e[1] === 'gol';
+  const arco = x => `<rect x="${x}" y="100" width="6" height="40" fill="rgba(255,255,255,.25)" stroke="#fff" stroke-width="1.5"/>`;
+  return `<div class="card" style="padding:10px"><svg viewBox="0 0 380 240" width="100%" style="border-radius:10px;display:block"><rect width="380" height="240" fill="#1c6b3e"/>${rayas}
+   <g fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.6"><rect x="8" y="8" width="364" height="224"/><line x1="190" y1="8" x2="190" y2="232"/><circle cx="190" cy="120" r="30"/><rect x="8" y="62" width="50" height="116"/><rect x="8" y="94" width="18" height="52"/><rect x="322" y="62" width="50" height="116"/><rect x="354" y="94" width="18" height="52"/><path d="M58 102 A22 22 0 0 1 58 138M322 102 A22 22 0 0 0 322 138"/></g>
+   <circle cx="190" cy="120" r="2.5" fill="#fff"/>${arco(2)}${arco(372)}${equipo(0)}${equipo(1)}${pelota}${extra}</svg>
+   <div class="rel${gol ? ' gol' : ''}"><span class="rel-m">${cerca ? e[0] : min}'</span><span>🎙️ "${relato}"</span></div></div>`;
 }
 function statsVivo(Lg, m, min) {
-  const ev = m.ev.filter(e => e[0] <= min), cnt = (ts, s) => ev.filter(e => ts.includes(e[1]) && e[2] === s).length, ch = [Lg.clubs[m.h], Lg.clubs[m.a]];
-  const fila = (n, ts) => { const a = cnt(ts, 0), b = cnt(ts, 1), t = a + b || 1; return `<div style="margin:6px 0"><div class="row" style="justify-content:space-between;font-size:14px"><b>${a}</b><span class="mut">${n}</span><b>${b}</b></div><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:#0a2219"><i style="width:${a / t * 100}%;background:${ch[0].c1}"></i><i style="flex:1"></i><i style="width:${b / t * 100}%;background:${ch[1].c1}"></i></div></div>` };
-  return `<div class="card" style="margin-top:12px"><h3>📊 En vivo</h3>${fila('Remates', ['gol', 'ata', 'pal', 'afu'])}${fila('Al arco', ['gol', 'ata'])}${fila('Amarillas', ['ama'])}${fila('Rojas', ['roja'])}</div>`;
+  const ev = m.ev.filter(e => e[0] <= min), cnt = (ts, s) => ev.filter(e => ts.includes(e[1]) && e[2] === s).length, ch = Lg.clubs[m.h], ca = Lg.clubs[m.a], cols = coloresVivo(ch, ca);
+  const fila = (n, ts) => { const a = cnt(ts, 0), b = cnt(ts, 1), t = a + b; return `<div class="st"><div class="row" style="justify-content:space-between;font-size:14px"><b>${a}</b><span class="mut">${n}</span><b>${b}</b></div><div class="st-b"><i style="width:${t ? a / t * 100 : 0}%;background:${cols[0]}"></i><i style="width:${t ? b / t * 100 : 0}%;background:${cols[1]}"></i></div></div>` };
+  return `<div class="card"><h3>📊 Estadísticas</h3><div class="row" style="justify-content:space-between;font-size:13px;margin-bottom:2px"><span class="cl">${escudo(ch, 18)} <b>${esc(ch.sh)}</b></span><span class="cl"><b>${esc(ca.sh)}</b> ${escudo(ca, 18)}</span></div>${fila('Remates', ['gol', 'ata', 'pal', 'afu'])}${fila('Al arco', ['gol', 'ata'])}${fila('Palos', ['pal'])}${fila('Amarillas', ['ama'])}${fila('Rojas', ['roja'])}</div>`;
 }
 function vibrarGoles(Lg, m, min) { // el celular vibra con los goles de tu jugador o de tu club
   const h = rol() === 'jug' ? yo() : null, cid = h ? Lg.pl[h.pid].c : (miClubDT() || {}).id, s = m.h === cid ? 0 : m.a === cid ? 1 : -1; if (s < 0) return;
@@ -983,13 +1037,11 @@ function vistaCopaVivo(Lg) {
   const u = Lg.copa.ult, min = faseCopa(Lg) || 999, h = rol() === 'jug' ? yo() : null, pid = h ? h.pid : -1, cid = h ? Lg.pl[pid].c : (miClubDT() ? miClubDT().id : -1);
   const m = u.partidos.find(x => x.h === cid || x.a === cid) || u.partidos[0], g = golesHasta(m, min), evs = m.ev.filter(e => e[0] <= min).slice().reverse(), fin = min > 90;
   const otros = u.partidos.filter(x => x !== m);
-  return `<div class="grid g2"><div class="card">
-   <div class="row" style="justify-content:space-between"><span class="mut">🏆 Copa · ${M.COPA_RONDAS[u.r]} · temporada ${u.temp}</span>${!fin ? `<span class="live">COPA · ${min}'</span>` : '<span class="chip">Final</span>'}</div>
-   <div class="score" style="margin:14px 0"><div>${escudo(Lg.clubs[m.h], 44)}<div><b>${esc(Lg.clubs[m.h].n)}</b></div><span class="mut" style="font-size:13px">${M.DIVS[Lg.clubs[m.h].dv]}</span></div><div class="g">${g[0]} - ${g[1]}</div><div>${escudo(Lg.clubs[m.a], 44)}<div><b>${esc(Lg.clubs[m.a].n)}</b></div><span class="mut" style="font-size:13px">${M.DIVS[Lg.clubs[m.a].dv]}</span></div></div>
-   ${fin && m.pen != null ? `<p class="acc">Empate: ganó ${esc(Lg.clubs[m.pen].n)} por penales.</p>` : ''}
-   ${!fin ? `<div class="bar"><i style="width:${Math.min(100, min / 90 * 100)}%"></i></div>` : ''}
-   <div style="margin-top:10px">${evs.length ? evs.map(e => `<div class="ev ${e[3] === pid || e[4] === pid ? 'yo' : ''} ${e[1] === 'gol' ? 'gol' : ''}"><span class="m">${e[0]}'</span><span>${evTxt(Lg, e, m)}</span></div>`).join('') : '<p class="mut">Arrancó el partido…</p>'}</div></div>
-  <div class="card"><h3>Los otros partidos de la ronda</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b>${min > 90 && x.pen != null ? ' <span class="mut">(p)</span>' : ''}</td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div></div></div>
+  const live = !fin, t0 = mm => u.t + (mm - 1) * u.vel, D = i => M.DIVS[Lg.clubs[i ? m.a : m.h].dv];
+  const pie = fin && m.pen != null ? `<p class="mv-pie acc">Empate: ganó ${esc(Lg.clubs[m.pen].n)} por penales.</p>` : '';
+  return `<div class="vg"><div class="grid">${marcadorVivo(Lg, m, min, fin ? 'fin' : 'vivo', `🏆 Copa · ${M.COPA_RONDAS[u.r]} · temporada ${u.temp}`, D, pid, pie)}
+   ${live ? canchaVivo(Lg, m, min, t0, pid) : ''}${live ? statsVivo(Lg, m, min) : ''}</div>
+   <div class="grid">${eventosVivo(Lg, m, min, pid)}${otrosVivo(Lg, otros, min, 'Los otros partidos de la ronda', live, fin)}</div></div>
   ${equiposPartido(Lg, m, pid, null)}`;
 }
 function vistaVivoLiga(Lg) {
@@ -1006,20 +1058,16 @@ function vistaVivoLiga(Lg) {
   const otroRol = rol() === 'jug' ? ['dt', 'ay'].find(k => { const g = G[k]; if (!g) return false; const Lx = G.ligas[g.pais], D = Lx.dts[g.uid], c = D && D.club != null ? Lx.clubs[D.club] : null; return c && Lx.medio && Lx.ult.partidos.some(x => x.h === c.id || x.a === c.id) }) : null;
   const aviso = otroRol ? `<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><p style="margin:0 0 8px">🔁 Estás mirando como jugador. Para hacer los cambios del entretiempo pasá a tu rol de ${otroRol === 'dt' ? 'DT' : 'ayudante'}.</p><button class="pri" data-rol="${otroRol}" data-go="vivo">Pasar a ${otroRol === 'dt' ? 'DT' : 'ayudante'} y hacer cambios</button></div>`
     : rol() !== 'jug' && miClubDT() && !Lg.medio && F && !F.et && (m.h === cid || m.a === cid) ? '<p class="mut" style="margin:0 0 12px">🔁 Los cambios se hacen en el entretiempo. Ahora se está jugando el segundo tiempo.</p>' : '';
-  return `${miS === 0 || miS === 1 ? panelET(Lg, m, miS, F) : aviso}${cardClave(Lg, m, live)}<div class="grid g2"><div class="card">
-   <div class="row" style="justify-content:space-between"><span class="mut">${M.esClasico(Lg, m.h, m.a) ? '<b class="acc">🔥 CLÁSICO</b> · ' : ''}Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">${vivoTxt(Lg)}</span>` : '<span class="chip">Final</span>'}</div>
-   <div class="score" style="margin:14px 0"><div>${escudo(Lg.clubs[m.h], 44)}<div><b>${esc(Lg.clubs[m.h].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(0)} de 11</span></div><div class="g">${g[0]} - ${g[1]}</div><div>${escudo(Lg.clubs[m.a], 44)}<div><b>${esc(Lg.clubs[m.a].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(1)} de 11</span></div></div>
-   ${live ? `<div class="bar"><i style="width:${Math.min(100, live / 90 * 100)}%"></i></div>` : ''}
-   ${live ? canchaVivo(Lg, m, live, mm => mm <= 45 ? u.t + (mm - 1) * u.vel : (u.t2 || u.t) + (mm - 46) * u.vel) : ''}
-   ${!live && yoJ ? `<p style="margin-top:12px">Tu calificación: <b class="acc">${dec(m.rat[pid])}</b>${m.fig === pid ? ' · ⭐ ¡Fuiste la figura!' : ` · Figura: ${esc(Lg.pl[m.fig].n)}`}</p>` : ''}
-   ${h && !yoJ ? '<p class="mut" style="margin-top:12px">No jugaste este partido.</p>' : ''}
-   ${!live && !h ? `<p style="margin-top:12px" class="mut">Figura: ${esc(Lg.pl[m.fig].n)} (${dec(m.rat[m.fig])})</p>` : ''}
-   ${F && F.et ? `<p class="acc" style="margin-top:10px"><b>Entretiempo.</b> El segundo tiempo arranca en ${dur(F.falta)}.</p>` : ''}
-   <div style="margin-top:10px">${evs.length ? evs.map(e => `<div class="ev ${e[3] === pid || e[4] === pid ? 'yo' : ''} ${e[1] === 'gol' ? 'gol' : ''}"><span class="m">${e[0]}'</span><span>${evTxt(Lg, e, m)}</span></div>`).join('') : '<p class="mut">Arrancó el partido…</p>'}</div>
-  </div>
-  <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
-   ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>
-  ${live ? statsVivo(Lg, m, live) : ''}${live ? (vibrarGoles(Lg, m, live), '') : ''}
+  const est = !live ? 'fin' : F && F.et ? 'et' : 'vivo', t0 = mm => mm <= 45 ? u.t + (mm - 1) * u.vel : (u.t2 || u.t) + (mm - 46) * u.vel;
+  const sub = `${M.esClasico(Lg, m.h, m.a) ? '<b class="acc">🔥 CLÁSICO</b> · ' : ''}Fecha ${u.k} · ${M.DIVS[m.d]} División · temporada ${u.temp}`;
+  const pie = [!live && yoJ ? `<p class="mv-pie">Tu calificación: <b class="acc">${dec(m.rat[pid])}</b>${m.fig === pid ? ' · ⭐ ¡Fuiste la figura!' : ` · Figura: ${esc(Lg.pl[m.fig].n)}`}</p>` : '',
+    h && !yoJ ? '<p class="mv-pie mut">No jugaste este partido.</p>' : '', !live && !h ? `<p class="mv-pie mut">Figura: ${esc(Lg.pl[m.fig].n)} (${dec(m.rat[m.fig])})</p>` : '',
+    F && F.et ? `<p class="mv-pie acc"><b>Entretiempo.</b> El segundo tiempo arranca en ${dur(F.falta)}.</p>` : ''].join('');
+  if (live) vibrarGoles(Lg, m, live);
+  return `${miS === 0 || miS === 1 ? panelET(Lg, m, miS, F) : aviso}${cardClave(Lg, m, live)}<div class="vg"><div class="grid">
+   ${marcadorVivo(Lg, m, min, est, sub, s => `👤 ${pers(s)} de 11`, pid, pie)}
+   ${live ? canchaVivo(Lg, m, live, t0, pid) : ''}${live ? statsVivo(Lg, m, live) : ''}</div>
+   <div class="grid">${eventosVivo(Lg, m, min, pid)}${otrosVivo(Lg, otros, min, 'Los otros partidos', live)}</div></div>
   ${!live && !Lg.medio && m.rat ? resumenPartido(Lg, m) : ''}
   ${equiposPartido(Lg, m, pid, F)}`;
 }
@@ -1033,7 +1081,7 @@ function equiposPartido(Lg, m, pid, F) {
      ${salieron.length ? `<p class="mut" style="font-size:14px;margin:8px 0 0">Salieron: ${salieron.map(i => esc(Lg.pl[i].n)).join(', ')}</p>` : ''}
      <div class="lab" style="margin-top:10px">Suplentes</div><div class="banco">${banco.map(p => `<div class="pc ${p.h ? 'h' : ''} ${p.id === pid ? 'yo' : ''}"><b>${apellido(p.n)}${p.h ? ' 👤' : ''}</b>${p.pos} · ${p.ov}${no(p)}</div>`).join('') || '<span class="mut">Sin suplentes.</span>'}</div></div>`;
   };
-  return `<h3 style="margin:18px 0 10px">${F && !F.et && F.min <= 45 || (F && F.et) ? 'Cómo salieron a la cancha' : 'Los equipos'}</h3><div class="grid g2">${lado(0)}${lado(1)}</div>`;
+  return `<details class="pl eqp" data-pl="eqp"${PL.has('eqp') ? ' open' : ''}><summary><h3>👕 ${F && !F.et && F.min <= 45 || (F && F.et) ? 'Cómo salieron a la cancha' : 'Los equipos'}</h3><span class="plr">Titulares y suplentes de los dos equipos</span></summary><div class="grid g2">${lado(0)}${lado(1)}</div></details>`;
 }
 // ===================== cancha para mover jugadores =====================
 // Tocá un jugador y después otro (o un lugar vacío, o el banco) para cambiarlos; en la compu también se pueden arrastrar.
