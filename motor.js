@@ -216,7 +216,7 @@ function crearJugador(L, uid, d) {
   let quedan = PUNTOS_INICIO; Object.keys(atr).forEach(k => { const n = cl(Math.floor(+((d.extra || {})[k]) || 0), 0, quedan); atr[k] += n; quedan -= n });
   const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
   const h = {
-    uid, nombre, pos: d.pos, dorsal: 0, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) },
+    uid, nombre, pos: d.pos, dorsal: 0, look: lookOk(look),
     atr, en: 100, plata: 1000, sueldo: 0, it: { pre: [] }, ult: proxima(L), ue: -1, contrato: { hasta: L.temp }, banco: 0, libre: 0, hoy: null, mas: 0, est: { pj: 0, g: 0, as: 0, cal: 0, fig: 0 }, hist: [], ofertas: [], tit: 0, alta: L.total, bot: !!d.bot
   };
   // El club: el que la persona eligió entre sus 3 ofertas iniciales (si no eligió, el primero).
@@ -246,6 +246,11 @@ function accion(L, uid, a) {
   if (t === 'prensa') return prensaResponder(L, h, a.op);
   if (t === 'prode') return prodeGuardar(L, uid, L.clubs[p.c].dv, a.pr);
   if (t === 'negociar') return negociar(L, h, a);
+  if (t === 'look') { h.look = lookOk(a.look); return { ok: 1, msg: 'Listo: cambiaste el look de tu jugador.' } }
+  if (t === 'estilo') { if (!a.pago) return { err: 'Falta el pago.' }; return darEstilo(L, h, a.item) }
+  if (t === 'festejo') { if (a.f && !(h.estilo || {})[a.f]) return { err: 'Ese festejo no lo tenés.' }; h.festejo = a.f || null; return { ok: 1, msg: a.f ? `Tu festejo: ${ESTILO[a.f].n.replace('Festejo: ', '')}.` : 'Sin festejo.' } }
+  if (t === 'dueloRetar') return dueloRetar(L, h, a.uid, a.res);
+  if (t === 'dueloResp') return dueloResponder(L, h, a.id, a.res);
   if (t === 'entrenar') {
     if (L.medio) return { err: 'Se está jugando la fecha: podés entrenar cuando termine el partido.' };
     if (hecho) return { err: 'Ya hiciste tu actividad de hoy. Mañana podés de nuevo.' };
@@ -404,7 +409,7 @@ function crearDT(L, uid, d) {
   const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 28);
   if (nombre.length < 3) return { err: 'Poné un nombre de al menos 3 letras.' };
   const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
-  L.dts[uid] = { uid, nombre, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) }, rol: 'dt', club: null, pagos: [], hist: [], tit: 0, ult: proxima(L), alta: L.total, bot: !!d.bot };
+  L.dts[uid] = { uid, nombre, look: lookOk(look), rol: 'dt', club: null, pagos: [], hist: [], tit: 0, ult: proxima(L), alta: L.total, bot: !!d.bot };
   L.dts[uid].hist.push({ n: L.total, temp: L.temp, t: 'Empezó su carrera de DT.' });
   return { ok: 1 };
 }
@@ -420,7 +425,7 @@ function crearAyudante(L, uid, d) {
   const nombre = String(d.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 28);
   if (nombre.length < 3) return { err: 'Poné un nombre de al menos 3 letras.' };
   const look = d.look || {}; const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1);
-  L.dts[uid] = { uid, nombre, look: { piel: L5(look.piel, 5), pelo: L5(look.pelo, 6), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 3) }, rol: 'ay', club: c.id, pagos: [], hist: [], tit: 0, ult: proxima(L), alta: L.total };
+  L.dts[uid] = { uid, nombre, look: lookOk(look), rol: 'ay', club: c.id, pagos: [], hist: [], tit: 0, ult: proxima(L), alta: L.total };
   c.ay = (c.ay || []).concat(uid); c.inv = null; // cada link sirve para una sola persona
   L.dts[uid].hist.push({ n: L.total, temp: L.temp, t: `Empezó como ayudante de campo de ${c.n}.` });
   noticia(L, `${nombre} aceptó tu invitación y es ayudante de campo de ${c.n}.`, c.dt);
@@ -476,6 +481,9 @@ function accionDT(L, uid, a) {
   }
   if (t === 'capitan') { const p = L.pl[+a.pid]; if (!p || p.c !== c.id) return { err: 'Ese jugador no es de tu club.' }; c.cap = p.id; if (p.h) { const hh = L.hum[p.h]; hh.capi = (hh.capi || 0) + 1; hito(L, hh, 'capitan', '¡Sos el capitán del equipo!', `${c.n} · tu DT te dio la cinta`); noticia(L, `©️ ¡Tu DT te nombró capitán de ${c.n}!`, p.h) } return { ok: 1, msg: `©️ ${p.n} es el nuevo capitán.` } }
   if (t === 'prode') return prodeGuardar(L, uid, c.dv, a.pr);
+  if (t === 'desafiar') return desafiar(L, uid, c, a.cid);
+  if (t === 'desafioResp') return responderDesafio(L, uid, c, a.id, !!a.ok);
+  if (t === 'torneo') return torneoAnotar(L, uid, c);
   if (t === 'formacion') { if (!FORMS[a.f]) return { err: 'Esa formación no existe.' }; c.form = a.f; c.xps = null; return { ok: 1, msg: `Formación ${a.f}. Elegí los titulares (o dejá que el juego los arme).` } }
   if (t === 'alinear') {
     const xi = [...new Set((a.xi || []).map(Number))].filter(i => c.pl.includes(i)), T = formDe(c);
@@ -736,7 +744,7 @@ function invitadoListo(L, uid, rol) { if (rol === 'jug') { const h = L.hum[uid];
 // Ranking de personas de este país (el servidor junta todos los países para el de Latinoamérica).
 function rankingLiga(L) {
   const pos = {}; L.divs.forEach((ids, d) => tabla(L, d).forEach((x, i) => pos[x.id] = { i: i + 1, pts: x.pts }));
-  const jug = Object.values(L.hum).filter(h => !h.bot).map(h => { const p = L.pl[h.pid], c = L.clubs[p.c]; return { n: h.nombre, co: L.co, c: c.n, dv: c.dv, pos: h.pos, niv: Math.round(nivel(h) * 10) / 10, g: h.est.g || 0, as: h.est.as || 0, fig: h.est.fig || 0, pj: h.est.pj || 0 } });
+  const jug = Object.values(L.hum).filter(h => !h.bot).map(h => { const p = L.pl[h.pid], c = L.clubs[p.c]; return { mar: h.estilo && h.estilo.marco ? 1 : 0, n: h.nombre, co: L.co, c: c.n, dv: c.dv, pos: h.pos, niv: Math.round(nivel(h) * 10) / 10, g: h.est.g || 0, as: h.est.as || 0, fig: h.est.fig || 0, pj: h.est.pj || 0 } });
   const dt = Object.values(L.dts || {}).filter(D => D.rol !== 'ay' && D.club != null && !D.bot).map(D => { const c = L.clubs[D.club]; return { n: D.nombre, co: L.co, c: c.n, dv: c.dv, pos: pos[c.id].i, pts: pos[c.id].pts } });
   return { co: L.co, jug, dt };
 }
@@ -864,6 +872,108 @@ function premioLatam(L, uid, tipo, temp) {
 // DT: hitos del club y momentos a pantalla completa.
 function hitoDT(L, D, k, t, sub) { D.hitos = (D.hitos || []).concat([{ id: `${k}-${L.temp}-${L.total}-${(D.hitos || []).length}`, k, n: L.medio ? L.total + 1 : L.total, temp: L.temp, t, sub: sub || '' }]).slice(-80) }
 const HINCHAS = [30000, 8000, 4000, 2500], CHARLAS = { calma: { n: '😌 Tranquilos, es un partido largo', d: 'más orden atrás' }, fuego: { n: '🔥 ¡Salgan a comérselos!', d: 'más ataque' }, exigir: { n: '😤 Así no, ¡a dejar todo!', d: 'todo o nada' } };
+// ===================== Contra amigos, historia de la temporada y estilo =====================
+// Un partido suelto entre dos clubes (desafíos y torneo relámpago): no toca la tabla ni los jugadores. Si empatan, penales.
+function partidoSuelto(L, h, a, r) {
+  const m = iniciar(L, h, a); mitad(L, m, 1, r); mitad(L, m, 2, r); calificar(L, m, r);
+  let pen = null; if (m.g[0] === m.g[1]) { const x = [0, 0]; for (let i = 0; i < 5; i++) { if (r() < .75) x[0]++; if (r() < .75) x[1]++ } while (x[0] === x[1]) { if (r() < .75) x[0]++; if (r() < .75) x[1]++ } pen = x }
+  const w = m.g[0] > m.g[1] || (pen && pen[0] > pen[1]) ? h : a;
+  return { h, a, gh: m.g[0], ga: m.g[1], pen, w, ev: m.ev.filter(e => ['gol', 'ata', 'pal', 'afu', 'ama', 'roja'].includes(e[1])), rat: m.rat, fig: m.fig, jug: m.jug };
+}
+// Desafío entre DTs del mismo país: se juega en el momento en que el otro acepta.
+function desafiar(L, uid, c, cid) {
+  const o = L.clubs[+cid]; if (!o || !o.dt || o.id === c.id) return { err: 'Elegí el club de otra persona con DT.' };
+  L.desafios = L.desafios || []; if (L.desafios.some(d => d.estado === 'pend' && ((d.a === c.id && d.b === o.id) || (d.a === o.id && d.b === c.id)))) return { err: 'Ya hay un desafío pendiente entre los dos.' };
+  if (L.desafios.filter(d => d.a === c.id && d.n === L.total).length >= 3) return { err: 'Hoy ya mandaste 3 desafíos.' };
+  const id = `d${L.temp}-${L.total}-${c.id}-${o.id}`; L.desafios.push({ id, a: c.id, b: o.id, de: uid, para: o.dt, estado: 'pend', n: L.total }); L.desafios = L.desafios.slice(-30);
+  noticia(L, `⚔️ ${L.dts[uid].nombre} (${c.n}) te desafió a un amistoso. Entrá a Mi club para aceptar.`, o.dt); return { ok: 1, msg: `Desafío enviado a ${o.n}. Se juega cuando acepte.` };
+}
+function responderDesafio(L, uid, c, id, ok) {
+  const d = (L.desafios || []).find(x => x.id === id); if (!d || d.estado !== 'pend') return { err: 'Ese desafío ya no está.' }; if (d.b !== c.id) return { err: 'Ese desafío no es para tu club.' };
+  if (!ok) { d.estado = 'no'; noticia(L, `⚔️ ${L.clubs[d.b].n} no aceptó tu desafío.`, d.de); return { ok: 1, msg: 'Rechazaste el desafío.' } }
+  const res = partidoSuelto(L, d.a, d.b, rng(L.seed, 'desafio', d.id)); d.estado = 'jugado'; d.res = res;
+  const W = L.clubs[res.w], P = L.clubs[res.w === d.a ? d.b : d.a]; W.hinchas = (W.hinchas || HINCHAS[W.dv]) + 500;
+  const txt = `${L.clubs[d.a].sh} ${res.gh}-${res.ga} ${L.clubs[d.b].sh}${res.pen ? ` (penales ${res.pen[0]}-${res.pen[1]})` : ''}`;
+  if (W.dt) { const D = L.dts[W.dt]; D.duelos = (D.duelos || 0) + 1; hitoDT(L, D, 'duelo', `¡Ganaste el desafío contra ${P.n}!`, `${txt} · +500 hinchas`) }
+  [L.clubs[d.a].dt, L.clubs[d.b].dt].forEach(u => u && noticia(L, `⚔️ Desafío: ${txt}. Ganó ${W.n}.`, u)); return { ok: 1, msg: `Desafío jugado: ${txt}. ¡Ganó ${W.n}!` };
+}
+// Duelo de penales entre jugadores: cada uno patea 5 con el minijuego; gana el que hace más.
+function dueloRetar(L, h, para, res) {
+  const o = L.hum[para]; if (!o || o.uid === h.uid || o.bot) return { err: 'Elegí a otro jugador.' };
+  const r5 = (res || []).slice(0, 5).map(x => x ? 1 : 0); if (r5.length !== 5) return { err: 'Pateá los 5 penales.' };
+  L.duelos = L.duelos || []; if (L.duelos.filter(d => d.de === h.uid && d.n === L.total).length >= 3) return { err: 'Hoy ya mandaste 3 duelos.' };
+  const id = `p${L.temp}-${L.total}-${h.pid}-${o.pid}`; if (L.duelos.some(d => d.id === id)) return { err: 'Ya le mandaste un duelo hoy.' };
+  L.duelos.push({ id, de: h.uid, para, rA: r5, rB: null, estado: 'pend', n: L.total }); L.duelos = L.duelos.slice(-40);
+  noticia(L, `🥅 ${h.nombre} te desafió a un duelo de penales: hizo ${r5.reduce((a, b) => a + b, 0)} de 5. ¡Pateá vos!`, para); return { ok: 1, msg: `Duelo enviado: hiciste ${r5.reduce((a, b) => a + b, 0)} de 5.` };
+}
+function dueloResponder(L, h, id, res) {
+  const d = (L.duelos || []).find(x => x.id === id); if (!d || d.estado !== 'pend' || d.para !== h.uid) return { err: 'Ese duelo ya no está.' };
+  const r5 = (res || []).slice(0, 5).map(x => x ? 1 : 0); if (r5.length !== 5) return { err: 'Pateá los 5 penales.' };
+  d.rB = r5; d.estado = 'jugado'; const a = d.rA.reduce((x, y) => x + y, 0), b = r5.reduce((x, y) => x + y, 0), A = L.hum[d.de];
+  d.w = a > b ? d.de : b > a ? h.uid : null; const W = d.w && L.hum[d.w];
+  if (W) { W.fama = (W.fama || 0) + 300; W.duelos = (W.duelos || 0) + 1 }
+  const txt = `${A ? A.nombre : '?'} ${a} - ${b} ${h.nombre}`; [d.de, h.uid].forEach(u => noticia(L, `🥅 Duelo de penales: ${txt}. ${W ? `¡Ganó ${W.nombre}! (+300 seguidores)` : 'Empate.'}`, u));
+  return { ok: 1, msg: `Duelo: ${txt}. ${W ? (W === h ? '¡Ganaste!' : 'Perdiste.') : 'Empate.'}` };
+}
+// Torneo relámpago de fin de semana: los DTs se anotan en la semana; el sábado a las 22 h se juegan cuartos y semis, y el domingo la final.
+const diaART = t => new Date(t - 3 * 36e5).getUTCDay(), PREMIO_TORNEO = [200000, 50000, 40000, 30000];
+function torneoAnotar(L, uid, c) {
+  if (!L.torneo || L.torneo.estado !== 'ins') L.torneo = { id: `t${L.temp}-${L.total}`, estado: 'ins', ins: [] };
+  if (L.torneo.ins.includes(c.id)) return { err: 'Tu club ya está anotado.' }; if (L.torneo.ins.length >= 8) return { err: 'El torneo ya tiene 8 clubes.' };
+  L.torneo.ins.push(c.id); return { ok: 1, msg: `¡${c.n} anotado en el torneo relámpago! (${L.torneo.ins.length} de 8)` };
+}
+function torneoJugar(L, t) {
+  const T = L.torneo; if (!T || !t) return; const dia = diaART(t);
+  if (T.estado === 'ins' && dia === 6) {
+    if (T.ins.length < 4) { T.ins.forEach(cid => { const c = L.clubs[cid]; if (c.dt) noticia(L, `🏆 El torneo relámpago no se jugó: faltaron clubes (hay ${T.ins.length}, se necesitan 4). Queda anotado para el sábado que viene.`, c.dt) }); return }
+    const r = rng(L.seed, 'torneo', T.id), ins = T.ins.map(c => [c, r()]).sort((x, y) => x[1] - y[1]).map(x => x[0]); // con menos de 8, los primeros pasan sin jugar
+    const ronda = pares => pares.map(([x, y], i) => x == null ? { a: y, b: null, w: y } : y == null ? { a: x, b: null, w: x } : { ...partidoSuelto(L, x, y, rng(L.seed, 'torneo', T.id, T.rondas ? T.rondas.length : 0, i)), a: x, b: y });
+    const cuartos = ronda([0, 1, 2, 3].map(i => [ins[i], ins[i + 4] ?? null])).map(p => { delete p.ev; delete p.rat; delete p.jug; return p });
+    const semis = ronda([[cuartos[0].w, cuartos[1].w], [cuartos[2].w, cuartos[3].w]]).map(p => { delete p.ev; delete p.rat; delete p.jug; return p });
+    T.rondas = [cuartos, semis]; T.estado = 'final';
+    T.ins.forEach(cid => { const c = L.clubs[cid]; if (c.dt) noticia(L, `🏆 Torneo relámpago: ${semis.some(p => p.w === cid) ? `¡${c.n} está en la final del domingo!` : `${c.n} quedó afuera.`}`, c.dt) });
+  } else if (T.estado === 'final' && dia === 0) {
+    const [x, y] = T.rondas[1].map(p => p.w), fin = partidoSuelto(L, x, y, rng(L.seed, 'torneo', T.id, 'final')); delete fin.rat; delete fin.jug;
+    T.rondas.push([{ ...fin, a: x, b: y }]); T.estado = 'fin'; T.camp = fin.w; const C = L.clubs[fin.w];
+    C.hinchas = (C.hinchas || HINCHAS[C.dv]) + 1500; if (C.dt) { const D = L.dts[C.dt]; C.caja += PREMIO_TORNEO[C.dv]; D.torneos = (D.torneos || 0) + 1; hitoDT(L, D, 'torneo', '¡Campeón del torneo relámpago!', `${C.n} · +1500 hinchas y ${PREMIO_TORNEO[C.dv]} para la caja`) }
+    diario(L, 'titular', `🏆 ${C.n.toUpperCase()}, CAMPEÓN DEL TORNEO RELÁMPAGO`, `Le ganó la final ${Math.max(fin.gh, fin.ga)}-${Math.min(fin.gh, fin.ga)}${fin.pen ? ' (por penales)' : ''}.`);
+    L.torneoHist = (L.torneoHist || []).concat([{ id: T.id, camp: fin.w, n: L.total }]).slice(-20); L.torneoUlt = T; L.torneo = { id: `t${L.temp}-${L.total + 1}`, estado: 'ins', ins: [] };
+  }
+}
+// Rumores de pases: tres fechas antes de las ofertas, la radio cuenta qué club más grande te sigue.
+function rumores(L, k) {
+  if (k !== MITAD - 3 && k !== NFECHAS - 3) return;
+  Object.values(L.hum).forEach(h => {
+    if (h.ult < L.total - 2 || h.bot) return; const p = L.pl[h.pid], mio = L.clubs[p.c], nv = nivelEf(L, p), r = rng(L.seed, 'rumor', L.temp, k, h.uid);
+    const pos = {}; L.divs.forEach((ids, d) => tabla(L, d).forEach((x, i) => pos[x.id] = i));
+    const cand = L.clubs.filter(c => !c.dt && c.id !== mio.id && (c.dv === mio.dv - 1 || (c.dv === mio.dv && pos[c.id] < pos[mio.id]))).filter(c => { const xi = alineacion(L, c.id).xi.map(i => L.pl[i]).filter(x => x.pos === p.pos && !x.h).sort((a, b) => a.ov - b.ov)[0]; return xi && xi.ov <= nv - 1 });
+    if (!cand.length) return; const c = pick(cand, r); h.rumor = { c: c.id, k, temp: L.temp };
+    noticia(L, `👀 Rumor: según la radio, ${c.n} (${DIVS[c.dv]}) te está siguiendo. Si seguís así, en la próxima ventana de ofertas te puede llamar.`, h.uid);
+  });
+}
+// Jugador de la fecha del país: la persona con mejor calificación.
+function jugadorDeLaFecha(L, k, partidos) {
+  let best = null; partidos.forEach(m => m.jug.forEach((xi, s) => xi.forEach(i => { const p = L.pl[i]; if (!p.h) return; const r0 = m.rat[i] || 0, g = m.st.g[i] || 0; if (!best || r0 > best.r || (r0 === best.r && g > best.g)) best = { i, r: r0, g, as: m.st.as[i] || 0 } })));
+  if (!best || best.r < 7) { L.jdf = null; return }
+  const p = L.pl[best.i], h = L.hum[p.h], c = L.clubs[p.c]; L.jdf = { k, temp: L.temp, uid: h.uid, pid: p.id, n: h.nombre, c: c.n, cid: c.id, dv: c.dv, g: best.g, as: best.as, r: best.r };
+  h.jdf = (h.jdf || 0) + 1; h.fama = (h.fama || 0) + Math.round(300 * FAMA_DIV[c.dv]); hito(L, h, 'jdf', '¡Jugador de la fecha!', `${c.n} · calificación ${String(best.r).replace('.', ',')}`);
+}
+// Tienda de estilo (solo para lucirse: no dan ventaja). Se pagan como los clubes.
+const ESTILO = {
+  b_oro: { n: 'Botines dorados', e: '👟', usd: 2, ars: 3000, d: 'Se ven en tu jugador y en tu perfil' },
+  fes_avion: { n: 'Festejo: el avioncito', e: '✈️', usd: 2, ars: 3000, d: 'Sale en el partido cuando hacés un gol', fes: 1 },
+  fes_baile: { n: 'Festejo: el bailecito', e: '🕺', usd: 2, ars: 3000, d: 'Sale en el partido cuando hacés un gol', fes: 1 },
+  fes_cora: { n: 'Festejo: corazón a la hinchada', e: '🫶', usd: 2, ars: 3000, d: 'Sale en el partido cuando hacés un gol', fes: 1 },
+  marco: { n: 'Marco de campeón', e: '🖼️', usd: 3, ars: 4500, d: 'Borde dorado en tu perfil y en el ranking' },
+  ndor: { n: 'Nombre dorado en la Tribuna', e: '✨', usd: 2, ars: 3000, d: 'Tu nombre brilla en el chat' },
+  pack: { n: 'Pack completo', e: '🎁', usd: 6, ars: 9000, d: 'Todo lo de arriba' }
+};
+function darEstilo(L, h, item) {
+  if (!ESTILO[item]) return { err: 'Ese artículo no existe.' }; h.estilo = h.estilo || {};
+  const items = item === 'pack' ? Object.keys(ESTILO).filter(k => k !== 'pack') : [item]; items.forEach(k => h.estilo[k] = 1);
+  if (!h.festejo) h.festejo = items.find(k => ESTILO[k].fes) || null; return { ok: 1, msg: `¡Listo! Ya tenés: ${ESTILO[item].n}.` };
+}
+const L5 = (v, n) => cl(Math.floor(+v || 0), 0, n - 1), lookOk = (look = {}) => ({ piel: L5(look.piel, 5), pelo: L5(look.pelo, 10), cpelo: L5(look.cpelo, 6), barba: L5(look.barba, 5), acc: L5(look.acc, 4) });
 // ===================== Momento clave =====================
 // En el primer tiempo, a cada persona que juega le toca (casi siempre) una jugada para decidir ella: atacando (MED y DEL)
 // o defendiendo (DEF y ARQ). Se decide mientras se ve el partido; si no decide, elige la máquina antes del segundo tiempo.
@@ -927,7 +1037,7 @@ const SPONSORS = [
 ];
 const FAMA_DIV = [4, 2, 1.3, 1], IDOLO_PJ = 80;
 // Los momentos que se festejan a pantalla completa (los demás van solo a "Mi historia").
-const MOMENTOS = ['latam', 'capitan', 'botin', 'debut', 'gol1', 'hat', 'goles', 'primera', 'asc', 'camp', 'selec', 'exterior', 'firma', 'idolo', 'sueno', 'fama'];
+const MOMENTOS = ['jdf', 'latam', 'capitan', 'botin', 'debut', 'gol1', 'hat', 'goles', 'primera', 'asc', 'camp', 'selec', 'exterior', 'firma', 'idolo', 'sueno', 'fama'];
 const UNICOS = ['debut', 'gol1', 'primera', 'idolo'];
 function hito(L, h, k, t, sub, oculto) {
   h.hitos = h.hitos || []; if (UNICOS.includes(k) && h.hitos.some(x => x.k === k)) return;
@@ -1002,6 +1112,7 @@ function jugarFecha(L, t, vel, t2) {
   for (let d = 0; d < DIVS.length; d++) partidosDe(L, d, k).forEach(([h, a], i) => {
     const m = iniciar(L, h, a); m.d = d; m.i = i; mitad(L, m, 1, rng(L.seed, 'm', L.temp, k, d, i, 1)); prepararClaves(L, m, rng(L.seed, 'clave', L.temp, k, d, i)); partidos.push(m);
   });
+  torneoJugar(L, t);
   L.medio = 1;
   L.ult = { n, temp: L.temp, k, t: t || 0, vel: vel || 6000, t2: t2 || (t || 0) + 10 * 60000, ht: 1, partidos };
   return L.ult;
@@ -1076,7 +1187,7 @@ function segundoTiempo(L) {
   economia(L, partidos.map(m => ({ h: m.h, a: m.a, gh: m.gh, ga: m.ga, xi: m.tit, clasico: esClasico(L, m.h, m.a) })), n);
   L.ult = { n, temp: L.temp, k, t: u.t, vel: u.vel, t2: u.t2, partidos: partidos.map(m => ({ d: m.d, h: m.h, a: m.a, cla: esClasico(L, m.h, m.a) ? 1 : 0, gh: m.gh, ga: m.ga, ev: m.ev, xi: m.jug, tit: m.tit, en: m.xi, ps: m.ps, rat: m.rat, fig: m.fig })), ideal: idealFecha };
   L.medio = 0; L.f = k; L.total = n;
-  prodeCerrar(L, k, partidos); titulares(L, k, partidos);
+  prodeCerrar(L, k, partidos); titulares(L, k, partidos); jugadorDeLaFecha(L, k, partidos); rumores(L, k);
   if (k === MITAD) ofertas(L, 'mitad');
   if (k === 10 || k === 29) ofertas(L, 'rep', h => h.it.rep);
   if (k === NFECHAS) finTemporada(L);
@@ -1336,6 +1447,7 @@ function censurar(txt) {
 const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
 
 const API = {
+  ESTILO, diaART, PREMIO_TORNEO, partidoSuelto, darEstilo, lookOk,
   evento, MISIONES, misionesDe, PRODE_PREMIO, PRENSA_OP, latamCalc, premioLatam, temporadaHumanos, HINCHAS, CHARLAS,
   SUENOS, FAMA_NIV, famaNivel, SPONSORS, MOMENTOS, CLAVE_OP, CLAVE_TXT, resolverClave, calificar,
   PREMIO_INVITAR, premioInvitar, invitadoListo, rankingLiga, avisosEnVivo, amistoso, darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,

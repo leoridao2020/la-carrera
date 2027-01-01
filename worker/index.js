@@ -181,10 +181,11 @@ export default {
         if (p === '/api/tribuna/mandar') {
           const pais = String(b.pais || ''), rol = b.rol; if (!PAISES.has(pais) || !ROLES.includes(rol)) return err('Datos incompletos.');
           const quien = L => { if (rol === 'jug') { const h = L.hum[uid]; return h && h.nombre } const D = L.dts && L.dts[uid]; return D && D.nombre && (D.nombre + (D.rol === 'ay' ? ' (ayudante)' : ' (DT)')) };
-          const n = quien(await ligaObj(env, ctx, pais)) || quien(await ligaObj(env, ctx, pais, true)); if (!n) return err('Creá tu personaje para escribir en la Tribuna.');
+          let Lq = await ligaObj(env, ctx, pais), n = quien(Lq); if (!n) { Lq = await ligaObj(env, ctx, pais, true); n = quien(Lq) }
+          const dor = rol === 'jug' && Lq.hum[uid] && Lq.hum[uid].estilo && Lq.hum[uid].estilo.ndor ? 1 : 0; if (!n) return err('Creá tu personaje para escribir en la Tribuna.');
           const txt = String(b.txt || '').replace(/\s+/g, ' ').trim().slice(0, 200); if (!txt) return err('Escribí algo.');
           if (M.tieneLink(txt)) return err('En la Tribuna no se pueden mandar links.');
-          const r = await tribuna(env).mandar({ uid, n, pais, rol, txt: M.censurar(txt) }); if (r.ok) await olvidar(); return J(r);
+          const r = await tribuna(env).mandar({ uid, n, pais, rol, dor, txt: M.censurar(txt) }); if (r.ok) await olvidar(); return J(r);
         }
         if (p === '/api/tribuna/reportar') { const r = await tribuna(env).reportar({ uid, id: +b.id || 0 }); await olvidar(); return J(r) }
         if (p === '/api/tribuna/borrar') {
@@ -215,9 +216,10 @@ export default {
         }
         // Pago manual (PayPal o transferencia): el creador acredita la compra del club o una edición con el código de la cuenta.
         if (p === '/api/admin/manual' && met === 'POST') {
-          const b = await leerJSON(req), quien = String(b.codigo || '').trim(), tipo = b.tipo === 'edicion' ? 'edicion' : 'club', nota = String(b.nota || '').slice(0, 80);
-          const rs = await roles(env, quien), pais = rs.dt; if (!pais) return err('Ese código no es de una cuenta con DT.');
-          const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ins = (datos, monto, estado) => env.DB.prepare('INSERT INTO pagos (id, uid, rol, tipo, datos, monto, moneda, estado, mp_id, ts, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, quien, 'dt', tipo, JSON.stringify(datos), monto, 'MANUAL', estado, 'manual: ' + nota, Date.now(), Date.now()).run();
+          const b = await leerJSON(req), quien = String(b.codigo || '').trim(), tipo = b.tipo === 'edicion' ? 'edicion' : b.tipo === 'estilo' ? 'estilo' : 'club', nota = String(b.nota || '').slice(0, 80);
+          const rs = await roles(env, quien), pais = tipo === 'estilo' ? rs.jug : rs.dt; if (!pais) return err(tipo === 'estilo' ? 'Ese código no es de una cuenta con jugador.' : 'Ese código no es de una cuenta con DT.');
+          const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ins = (datos, monto, estado) => env.DB.prepare('INSERT INTO pagos (id, uid, rol, tipo, datos, monto, moneda, estado, mp_id, ts, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, quien, tipo === 'estilo' ? 'jug' : 'dt', tipo, JSON.stringify(datos), monto, 'MANUAL', estado, 'manual: ' + nota, Date.now(), Date.now()).run();
+          if (tipo === 'estilo') { const item = M.ESTILO[b.item] ? b.item : 'pack'; await ins({ t: 'estilo', item }, M.ESTILO[item].ars, 'pendiente'); const e = await entregar(env, await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(id).first(), null); olvidarLiga(ctx, pais); return e === 'entregado' ? J({ ok: 1, msg: `Listo: ${M.ESTILO[item].n} para esa cuenta.` }) : err('No se pudo entregar.') }
           if (tipo === 'edicion') { const r = await liga(env, pais).darEdicion({ ...(await base(env, pais)), uid: quien }); if (r.ok) { await ins({ t: 'credito' }, precio(env, 'edicion'), 'entregado'); olvidarLiga(ctx, pais) } return J(r) }
           const L = await ligaObj(env, ctx, pais, true), nm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
           const c = L.clubs.find(x => nm(x.n) === nm(b.club)); if (!c) return err(`No encontré un club llamado "${b.club}" en ${M.PX[pais].n}.`);
@@ -274,16 +276,17 @@ export default {
       // ---- pagos ----
       if (p === '/api/pago' && met === 'POST') {
         const b = await leerJSON(req), rs = await roles(env, uid), rol = b.rol, pais = rs[rol];
-        if (!pais || rol === 'jug') return err('Solo los DT compran o editan clubes.');
-        const tipo = b.tipo === 'edicion' ? 'edicion' : 'club', a = b.a || {};
+        const tipo = b.tipo === 'edicion' ? 'edicion' : b.tipo === 'estilo' ? 'estilo' : 'club', a = b.a || {};
+        if (!pais || (rol === 'jug') !== (tipo === 'estilo')) return err(tipo === 'estilo' ? 'La tienda de estilo es para tu jugador.' : 'Solo los DT compran o editan clubes.');
+        if (tipo === 'estilo' && !M.ESTILO[a.item]) return err('Ese artículo no existe.');
         const L = await ligaObj(env, ctx, pais, true);
-        const datos = tipo === 'club' ? { t: 'comprarClub', cid: +a.cid } : { t: 'editar', n: a.n, sh: a.sh, c1: a.c1, c2: a.c2, cam: a.cam, esc: a.esc };
+        const datos = tipo === 'estilo' ? { t: 'estilo', item: a.item } : tipo === 'club' ? { t: 'comprarClub', cid: +a.cid } : { t: 'editar', n: a.n, sh: a.sh, c1: a.c1, c2: a.c2, cam: a.cam, esc: a.esc };
         if (tipo === 'club') { const c = L.clubs[datos.cid]; if (!c || c.dt || !M.DIV_COMPRA.includes(c.dv)) return err('Ese club no se puede comprar.') }
-        const dv = tipo === 'club' ? L.clubs[datos.cid].dv : 0, monto = precio(env, tipo, dv), moneda = env.MP_MONEDA || 'ARS', id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        const dv = tipo === 'club' ? L.clubs[datos.cid].dv : 0, monto = tipo === 'estilo' ? M.ESTILO[a.item].ars : precio(env, tipo, dv), moneda = env.MP_MONEDA || 'ARS', id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         await env.DB.prepare('INSERT INTO pagos (id, uid, rol, tipo, datos, monto, moneda, estado, ts, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, uid, rol, tipo, JSON.stringify(datos), monto, moneda, 'pendiente', Date.now(), Date.now()).run();
         // Modo prueba (sin Mercado Pago): se entrega al toque y no se cobra nada.
         if (env.BETA === '1' || !env.MP_TOKEN) { const pago = await env.DB.prepare('SELECT * FROM pagos WHERE id = ?').bind(id).first(); const e = await entregar(env, pago, null); olvidarLiga(ctx, pais); return J({ ok: e === 'entregado', prueba: 1, estado: e }) }
-        const sitio = url.origin, titulo = tipo === 'club' ? `La Plantilla: club ${L.clubs[datos.cid].n}` : 'La Plantilla: edición del club (con diseños premium)';
+        const sitio = url.origin, titulo = tipo === 'estilo' ? `La Plantilla: ${M.ESTILO[a.item].n}` : tipo === 'club' ? `La Plantilla: club ${L.clubs[datos.cid].n}` : 'La Plantilla: edición del club (con diseños premium)';
         const pref = await mp(env, '/checkout/preferences', { method: 'POST', body: JSON.stringify({ items: [{ title: titulo, quantity: 1, unit_price: monto, currency_id: moneda }], external_reference: id, notification_url: `${sitio}/api/mp`, back_urls: { success: `${sitio}/#pago-${id}`, pending: `${sitio}/#pago-${id}`, failure: `${sitio}/#pago-${id}` }, auto_return: 'approved' }) });
         await env.DB.prepare('UPDATE pagos SET link = ? WHERE id = ?').bind(pref.init_point, id).run();
         return J({ ok: 1, link: pref.init_point, id });

@@ -15,6 +15,10 @@ Es un juego hermano de [La Comisión](https://github.com/leoridao2020/la-comisio
 
 
 ### Novedades
+- **⚽ Partido animado:** cancha dibujada con la última jugada (la pelota va al arco, al palo, afuera o a las manos del arquero), relato con frases de relator, estadísticas en vivo y el celular vibra con los goles de tu club. También en el amistoso.
+- **🤜 Contra amigos:** desafíos entre DTs del mismo país (se juegan al aceptar, el que gana suma 500 hinchas, y se puede ver el partido), duelo de penales entre jugadores (5 cada uno con el minijuego, sin apuestas; el que gana suma 300 seguidores) y torneo relámpago de fin de semana (hasta 8 clubes con DT; sábado 22 h cuartos y semis, domingo la final; premio para la caja y 1.500 hinchas).
+- **📰 Historia de la temporada:** rumores de pases tres fechas antes de las ofertas, jugador de la fecha del país en la portada y perfil público con link (laplantilla.net.ar/#perfil-país-número).
+- **👕 Tienda de estilo:** botines dorados, festejos de gol que salen en el partido, marco de campeón y nombre dorado en la Tribuna (solo para lucirse, no dan ventaja), pagando con Mercado Pago o a mano. Y gratis: más peinados, caras y detalles para el jugador, que se pueden cambiar cuando quieras.
 - **🎙️ Prensa y 📰 diario:** después de un partido importante (clásico, goles, figura, goleada, debut) te hace una pregunta la prensa: humilde, confiado o picante (suma seguidores; lo picante se paga si perdés). El diario de la liga (pestaña Liga) junta titulares automáticos (clásicos, batacazos, goleadas, hat-tricks) y las frases de la gente.
 - **🎯 Entrenar jugando:** al entrenar hay un minijuego de 3 intentos según el puesto (penales, atajar o cruces); cada acierto suma un 5% más. También se puede entrenar rápido.
 - **🎖️ Medallas, 🏆 premios de Latinoamérica y 🏛️ Salón de la Fama:** 16 medallas en Carrera; al terminar cada temporada se eligen el Jugador del Año y el Botín de Oro de toda Latinoamérica (premio de 20.000 y 5.000 seguidores) y quedan en el Salón de la Fama, junto con las leyendas (150.000 seguidores).

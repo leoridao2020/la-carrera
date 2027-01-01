@@ -15,12 +15,12 @@ export class Tribuna extends DurableObject {
   visibles() { return this.msgs.filter(m => !m.oculto).slice(-80).map(({ rep, oculto, ...m }) => m) }
   async lista() { await this.listo; return { msgs: this.visibles() } }
   async guardar() { await this.ctx.storage.put({ msgs: this.msgs, ban: [...this.ban], id: this.id }) }
-  async mandar({ uid, n, pais, rol, txt }) {
+  async mandar({ uid, n, pais, rol, dor, txt }) {
     await this.listo;
     if (this.ban.has(uid)) return { err: 'No podés escribir en la Tribuna.' };
     const t = this.ult.get(uid) || 0; if (Date.now() - t < ESPERA) return { err: 'Más despacio 🙂' };
     this.ult.set(uid, Date.now()); if (this.ult.size > 5000) this.ult.clear();
-    this.msgs.push({ id: ++this.id, uid, n, pais, rol, txt, ts: Date.now(), rep: [] }); this.msgs = this.msgs.slice(-MAX);
+    this.msgs.push({ id: ++this.id, uid, n, pais, rol, dor: dor ? 1 : 0, txt, ts: Date.now(), rep: [] }); this.msgs = this.msgs.slice(-MAX);
     await this.guardar(); return { ok: 1 };
   }
   async reportar({ uid, id }) {

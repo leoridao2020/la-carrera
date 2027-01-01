@@ -105,7 +105,7 @@ async function revisarPagoVuelta() {
   toast('El pago todavía no se acreditó. Cuando Mercado Pago lo apruebe, te llega solo.');
 }
 async function pagarOnline(tipo, a, txtPrueba) {
-  const rol = G.rol === 'ay' ? 'ay' : 'dt';
+  const rol = tipo === 'estilo' ? 'jug' : G.rol === 'ay' ? 'ay' : 'dt';
   const r = await api('/api/pago', { rol, tipo, a }); if (r.err) return toast(conPesos(r.err), 1);
   if (r.link) { location.href = r.link; return }
   toast(r.ok ? txtPrueba : 'No se pudo entregar.', !r.ok); await bajarLiga(G[rol].pais, true); S.edit = null; S.xiSel = null; render();
@@ -181,7 +181,7 @@ function vistaTribuna() {
   if (!S.trib) { setTimeout(traerTribuna, 0); }
   const mu = mutes(), ms = ((S.trib && S.trib.msgs) || []).filter(m => !mu.includes(m.uid)), hora = ts => new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   return `<div class="card"><h3>🌎 Tribuna</h3><p class="mut" style="font-size:14px">El chat de todo el juego: jugadores y DTs de todos los países. Sin insultos ni links. Si alguien se zarpa, tocá 🚩 para reportarlo o 🔇 para dejar de verlo.</p>
-   <div id="trbox" class="chat">${ms.map(m => `<div class="msg ${m.uid === NET.uid ? 'mio' : ''}"><b>${M.PX[m.pais] ? M.PX[m.pais].f + ' ' : ''}${esc(m.n)}</b><span>${esc(m.txt)}</span><small>${hora(m.ts)}${m.uid !== NET.uid ? ` · <button type="button" class="lnk" data-act="trRep" data-id="${m.id}" title="Reportar">🚩</button> <button type="button" class="lnk" data-act="trMute" data-uid="${esc(m.uid)}" title="Dejar de ver">🔇</button>` : ''}${NET.admin ? ` · <button type="button" class="lnk" data-act="trBorrar" data-id="${m.id}">🗑️</button> <button type="button" class="lnk" data-act="trBan" data-id="${m.id}">⛔</button>` : ''}</small></div>`).join('') || `<p class="mut">${S.trib ? 'Todavía no hay mensajes. ¡Arrancá vos!' : 'Cargando…'}</p>`}</div>
+   <div id="trbox" class="chat">${ms.map(m => `<div class="msg ${m.uid === NET.uid ? 'mio' : ''}"><b${m.dor ? ' style="color:#ffd23f;text-shadow:0 0 6px rgba(255,210,63,.6)"' : ''}>${M.PX[m.pais] ? M.PX[m.pais].f + ' ' : ''}${esc(m.n)}${m.dor ? ' ✨' : ''}</b><span>${esc(m.txt)}</span><small>${hora(m.ts)}${m.uid !== NET.uid ? ` · <button type="button" class="lnk" data-act="trRep" data-id="${m.id}" title="Reportar">🚩</button> <button type="button" class="lnk" data-act="trMute" data-uid="${esc(m.uid)}" title="Dejar de ver">🔇</button>` : ''}${NET.admin ? ` · <button type="button" class="lnk" data-act="trBorrar" data-id="${m.id}">🗑️</button> <button type="button" class="lnk" data-act="trBan" data-id="${m.id}">⛔</button>` : ''}</small></div>`).join('') || `<p class="mut">${S.trib ? 'Todavía no hay mensajes. ¡Arrancá vos!' : 'Cargando…'}</p>`}</div>
    ${tieneRol() ? `<form id="ftrib" class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="trtxt" maxlength="200" placeholder="Escribí en la Tribuna…" autocomplete="off" style="flex:1"><button class="pri" type="submit">Mandar</button></form>` : ''}
    ${mu.length ? `<p class="mut" style="font-size:13px;margin-top:8px">Silenciaste a ${mu.length} ${mu.length === 1 ? 'persona' : 'personas'}. <button type="button" class="lnk" data-act="trUnmute">Volver a ver a todos</button></p>` : ''}</div>`;
 }
@@ -279,8 +279,8 @@ const vivoTxt = Lg => { const f = fase(Lg), c = faseCopa(Lg); return f ? (f.et ?
 // ===================== dibujos: avatar, escudo y camiseta =====================
 const PIEL = ['#f3d6bd', '#e2b48c', '#c68a5c', '#9a6440', '#6b4428'];
 const CPELO = ['#1b1b1b', '#4a2c17', '#8a5a2b', '#d9b25f', '#b23a1c', '#9e9e9e'];
-const PELOS = ['Corto', 'Rapado', 'Rulos', 'Largo', 'Pelado', 'Cresta'];
-const BARBAS = ['Sin barba', 'Barba', 'Bigote'];
+const PELOS = ['Corto', 'Rapado', 'Rulos', 'Largo', 'Pelado', 'Cresta', 'Al costado', 'Rodete', 'Trenzas', 'Mohicano'];
+const BARBAS = ['Sin barba', 'Barba', 'Bigote', 'Candado', 'Barba larga'];
 let uidSvg = 0;
 function dibujoCamiseta(cam, c1, c2, clip) { // relleno con el diseño, recortado con la forma que se pase
   const id = 'cs' + (++uidSvg);
@@ -301,9 +301,16 @@ function avatar(look, c1, c2, dorsal, sz = 96, cam = 0, traje) {
     `<path d="M32 36C32 22 42 18 50 18C59 18 68 22 68 36C64 28 57 26 50 26C43 26 36 28 32 36Z" fill="${hc}" opacity=".55"/>`,
     `<g fill="${hc}">${[[34, 28], [41, 20], [50, 17], [59, 20], [66, 28], [38, 23], [62, 23], [46, 19], [54, 19]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7"/>`).join('')}</g>`,
     `<path d="M30 52C26 30 36 14 50 14C64 14 74 30 70 52L66 52C67 36 60 25 50 25C40 25 33 36 34 52Z" fill="${hc}"/>`,
-    '', `<path d="M45 12C47 8 53 8 55 12L56 30L44 30Z" fill="${hc}"/>`][look.pelo] || '';
+    '', `<path d="M45 12C47 8 53 8 55 12L56 30L44 30Z" fill="${hc}"/>`,
+    `<path d="M31 38C29 22 38 14 52 14C62 14 71 22 69 36C62 26 50 22 38 26C35 28 33 32 31 38Z" fill="${hc}"/>`,
+    `<g fill="${hc}"><path d="M32 36C32 22 42 18 50 18C59 18 68 22 68 36C64 28 57 26 50 26C43 26 36 28 32 36Z"/><circle cx="50" cy="12" r="7"/></g>`,
+    `<g fill="${hc}"><path d="M32 36C32 22 42 18 50 18C59 18 68 22 68 36C64 28 57 26 50 26C43 26 36 28 32 36Z"/>${[36, 43, 50, 57, 64].map(x => `<rect x="${x - 1.5}" y="18" width="3" height="14" rx="1.5"/>`).join('')}</g>`,
+    `<path d="M44 8C47 4 53 4 56 8L57 32L43 32Z" fill="${hc}"/>`][look.pelo] || '';
   const beard = ['', `<path d="M33 44C34 58 42 62 50 62C58 62 66 58 67 44C64 52 58 55 50 55C42 55 36 52 33 44Z" fill="${hc}" opacity=".9"/>`,
-    `<path d="M43 48Q50 45 57 48L56 50Q50 48 44 50Z" fill="${hc}"/>`][look.barba] || '';
+    `<path d="M43 48Q50 45 57 48L56 50Q50 48 44 50Z" fill="${hc}"/>`,
+    `<path d="M43 48Q50 45 57 48L56 50Q50 48 44 50Z M45 54Q50 62 55 54L55 58Q50 64 45 58Z" fill="${hc}"/>`,
+    `<path d="M32 42C33 64 42 70 50 70C58 70 67 64 68 42C64 54 58 57 50 57C42 57 36 54 32 42Z" fill="${hc}"/>`][look.barba] || '';
+  const acc = ['', '<rect x="31" y="26" width="38" height="5" rx="2" fill="#f4f2e8"/>', '<circle cx="68" cy="47" r="2.2" fill="#ffd23f"/>', '<path d="M45 62L48 66L51 62L54 66" stroke="#1b2a4a" stroke-width="1.6" fill="none"/>'][look.acc || 0] || '';
   const torso = '<path d="M12 100C12 78 30 69 50 69C70 69 88 78 88 100Z"/>';
   const ropa = traje ? `<path d="M12 100C12 78 30 69 50 69C70 69 88 78 88 100Z" fill="#20262e"/><path d="M42 70L50 92L58 70Z" fill="#f4f2e8"/><path d="M48 74L50 90L52 74Z" fill="${c1}"/>`
     : `${dibujoCamiseta(cam, c1, c2, torso)}<path d="M40 70L50 80L60 70" fill="none" stroke="${c2}" stroke-width="3"/><text x="50" y="96" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="15" fill="${c2}" stroke="${c1}" stroke-width=".6">${+dorsal || ''}</text>`;
@@ -311,7 +318,7 @@ function avatar(look, c1, c2, dorsal, sz = 96, cam = 0, traje) {
   <rect x="44" y="55" width="12" height="16" rx="4" fill="${sk}"/><circle cx="32" cy="42" r="4" fill="${sk}"/><circle cx="68" cy="42" r="4" fill="${sk}"/>
   <ellipse cx="50" cy="40" rx="18" ry="21" fill="${sk}"/>${hair}
   <circle cx="43" cy="40" r="2.2" fill="#1a1a1a"/><circle cx="57" cy="40" r="2.2" fill="#1a1a1a"/>
-  <path d="M40 35L46 34M54 34L60 35" stroke="${hc}" stroke-width="1.6" stroke-linecap="round"/>${beard}
+  <path d="M40 35L46 34M54 34L60 35" stroke="${hc}" stroke-width="1.6" stroke-linecap="round"/>${beard}${acc}
   <path d="M45 51Q50 54 55 51" stroke="#5a2a1a" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
 }
 const FORMAS = ['<path d="M50 4L92 16C92 58 76 82 50 96C24 82 8 58 8 16Z"/>', '<circle cx="50" cy="50" r="45"/>', '<path d="M50 3L97 50L50 97L3 50Z"/>',
@@ -363,6 +370,7 @@ const TABS = {
   dt: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['vest', '💬'], ['tribuna', '🌎 Tribuna'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']]
 };
 function render() {
+  if (S.perfil) { document.getElementById('app').innerHTML = vistaPerfilPag(); return }
   setTimeout(revisarMomento, 0);
   const app = $('#app');
   if (ONLINE() && NET && NET.login) { app.innerHTML = vistaLogin(); drawToast(); return }
@@ -478,14 +486,15 @@ function vistaAmistoso(Lg) {
   const ev = m.ev.filter(e => e[1] !== 'les' && e[0] <= (fin ? 99 : min)), g = [0, 1].map(s => ev.filter(e => e[1] === 'gol' && e[2] === s).length);
   const txt = e => ({ gol: () => `⚽ <b>¡Gol de ${n(e[3])}!</b>${e[4] != null ? ` <span class="mut">(asistencia de ${n(e[4])})</span>` : ''}`, ata: () => `🧤 ${n(e[4])} le ataja a ${n(e[3])}`, pal: () => `💥 ¡Palo! Remate de ${n(e[3])}`, afu: () => `↗️ Afuera, ${n(e[3])}`, clv: () => `⚡ <b>Momento clave de ${n(e[3])}</b>: ${e[4] ? '¡salió bien!' : 'no salió'}`, qui: () => `🛡️ ¡Cruce salvador de ${n(e[3])}!`, ama: () => `🟨 Amarilla para ${n(e[3])}`, roja: () => `🟥 <b>¡Roja${e[4] ? ' directa' : ' (doble amarilla)'} para ${n(e[3])}!</b> Se va expulsado.` }[e[1]] || (() => ''))();
   const h = rol() === 'jug' ? yo() : null, mia = h && m.rat[h.pid];
-  return `<div class="card"><h3>⚽ Amistoso de práctica</h3>
+  return `<div class="card"><h3>${A.titulo || '⚽ Amistoso de práctica'}</h3>
    <div class="row" style="justify-content:center;gap:14px;font-size:22px;margin:8px 0">${escudo(ch, 34)} <b>${esc(ch.sh)}</b> <b style="font-size:34px">${g[0]} - ${g[1]}</b> <b>${esc(ca.sh)}</b> ${escudo(ca, 34)}</div>
    <p class="mut" style="text-align:center">${fin ? 'Final del partido' : et ? 'Entretiempo' : `Minuto ${Math.max(1, min)}'`} · ${esc(ch.n)} vs ${esc(ca.n)}</p>
+   ${!fin ? canchaVivo(Lg, m, Math.max(1, min), mm => A.t0 + (mm + (mm > 45 ? 3 : 0)) * AM_MIN) : ''}
    ${A.pausa ? claveAmistoso(Lg, A) : ''}
    <div class="chat" style="max-height:40vh">${ev.slice().reverse().map(e => `<div class="msg" style="max-width:100%"><small>${e[0]}' · ${esc((e[2] ? ca : ch).sh)}</small><span>${txt(e)}</span></div>`).join('') || '<p class="mut">Arrancó el partido…</p>'}</div>
    ${fin ? `<p style="margin-top:12px">⭐ Figura: <b>${esc(Lg.pl[m.fig].n)}</b> (${String(m.rat[m.fig]).replace('.', ',')})${mia ? ` · Tu calificación: <b>${String(mia).replace('.', ',')}</b>` : ''}</p>
-    <p class="okc">Esta noche a las 22 h se juega en serio. ${rol() === 'jug' ? 'Para jugar, acordate de <b>entrenar hoy</b>.' : 'Armá tu formación en <b>Equipo</b> y, en el entretiempo, tenés 5 minutos para hacer cambios.'}</p>
-    <div class="row"><button class="pri" data-act="amistoso">Jugar otro</button><button data-act="amisFin">Volver</button></div>` : `<div class="row" style="margin-top:10px"><button data-act="amisFin">Salir del amistoso</button></div>`}</div>${fin ? resumenPartido(Lg, m, 1) : ''}`;
+    ${A.titulo ? '' : `<p class="okc">Esta noche a las 22 h se juega en serio. ${rol() === 'jug' ? 'Para jugar, acordate de <b>entrenar hoy</b>.' : 'Armá tu formación en <b>Equipo</b> y, en el entretiempo, tenés 5 minutos para hacer cambios.'}</p>
+`}<div class="row">${A.titulo ? '' : '<button class="pri" data-act="amistoso">Jugar otro</button>'}<button data-act="amisFin">Volver</button></div>` : `<div class="row" style="margin-top:10px"><button data-act="amisFin">Salir del amistoso</button></div>`}</div>${fin ? resumenPartido(Lg, m, 1) : ''}`;
 }
 // ---- Resumen del partido terminado: estadísticas de los dos equipos y cómo jugó cada uno ----
 function datosPartido(Lg, m, amis) {
@@ -533,12 +542,12 @@ function cardActivarAvisos() {
 }
 function extrasInicio(Lg) {
   if (!tieneRol()) return ''; const jug = rol() === 'jug', a = cardCompartir(Lg), b = nuevo(Lg) ? cardAmistoso(Lg) : '', c = cardActivarAvisos();
-  const d = jug ? cardPrensa(Lg) + cardCamino(Lg) : cardCaminoClub(Lg) + cardHinchada(), todo = bannerGala(Lg) + c + d + a + b;
+  const d = jug ? cardPrensa(Lg) + cardJdf(Lg) + cardRumor(Lg) + cardCamino(Lg) : cardJdf(Lg) + cardCaminoClub(Lg) + cardHinchada(), todo = bannerGala(Lg) + c + d + a + b;
   return todo ? `<div class="grid g2" style="margin-bottom:16px">${todo}</div>` : '';
 }
 function cardAmistosoAbajo(Lg) {
   if (!tieneRol()) return ''; const jug = rol() === 'jug', a = nuevo(Lg) ? '' : cardAmistoso(Lg), b = cardInvitar();
-  const c = jug ? cardMisiones(Lg) + cardProde(Lg, Lg.clubs[Lg.pl[yo().pid].c].dv, yo().uid) + cardPuesto(Lg) : miClubDT() ? cardProde(Lg, miClubDT().dv, st().uid) + cardCapitan(Lg) : '';
+  const c = jug ? cardMisiones(Lg) + cardProde(Lg, Lg.clubs[Lg.pl[yo().pid].c].dv, yo().uid) + cardPuesto(Lg) + cardDuelos(Lg) : miClubDT() ? cardDesafios(Lg) + cardTorneo(Lg) + cardProde(Lg, miClubDT().dv, st().uid) + cardCapitan(Lg) : '';
   const todo = c + a + b; return todo ? `<div class="grid g2" style="margin-top:16px">${todo}</div>` : '';
 }
 // ---- Imagen para compartir en historias (Instagram, WhatsApp) ----
@@ -760,29 +769,29 @@ function cardCapitan(Lg) {
   return `<div class="card"><h3>©️ Capitán</h3><p class="mut">Con el capitán en la cancha el equipo juega un poquito mejor. Si es una persona, le llega el festejo.</p><div class="row"><select id="capsel">${c.pl.map(i => Lg.pl[i]).sort((a, b) => (b.h ? 1 : 0) - (a.h ? 1 : 0) || b.ov - a.ov).map(p => `<option value="${p.id}" ${cap && cap.id === p.id ? 'selected' : ''}>${esc(p.n)}${p.h ? ' 👤' : ''} · ${p.pos}</option>`).join('')}</select><button class="pri" data-act="capitan">${cap ? 'Cambiar capitán' : 'Nombrar capitán'}</button></div>${cap ? `<p style="margin-top:8px">Capitán actual: <b>${esc(cap.n)}</b>${cap.h ? ' 👤' : ''}</p>` : ''}</div>`;
 }
 // ---- Minijuego de entrenamiento ----
-function abrirMini(atr) { const h = yo(); S.mini = { atr, tipo: h.pos === 'ARQ' ? 'arq' : h.pos === 'DEF' ? 'def' : 'pen', tiro: 0, ok: 0, msg: '', t0: Date.now() }; drawMini() }
+function abrirMini(atr, duelo) { const h = yo(); S.mini = { atr, duelo, max: duelo ? 5 : 3, tipo: duelo ? 'pen' : h.pos === 'ARQ' ? 'arq' : h.pos === 'DEF' ? 'def' : 'pen', tiro: 0, ok: 0, msg: '', t0: Date.now() }; drawMini() }
 function drawMini() {
   let el = document.getElementById('mini'); const M0 = S.mini; if (!M0) { if (el) el.remove(); return }
   if (!el) { el = document.createElement('div'); el.id = 'mini'; el.style.cssText = 'position:fixed;inset:0;z-index:55;background:rgba(3,12,9,.92);display:flex;align-items:center;justify-content:center;padding:16px'; document.body.appendChild(el) }
-  const fin = M0.tiro >= 3, marca = [0, 1, 2].map(i => i < M0.tiro ? (M0.res[i] ? '✅' : '❌') : '⚪').join(' ');
+  const fin = M0.tiro >= M0.max, marca = [...Array(M0.max).keys()].map(i => i < M0.tiro ? (M0.res[i] ? '✅' : '❌') : '⚪').join(' ');
   const tit = { pen: '🎯 Tiros desde el punto penal', arq: '🧤 Atajar penales', def: '🛡️ Cruces al delantero' }[M0.tipo], ayuda = { pen: 'Tocá adónde patear. El arquero se tira a un lado.', arq: 'Tocá para dónde te tirás. El rival patea a un lado.', def: 'Tocá "¡Cruzar!" justo cuando el delantero pasa por la zona verde.' }[M0.tipo];
   let juego = '';
   if (!fin && M0.tipo === 'def') juego = `<div style="position:relative;height:60px;border-radius:12px;background:#0a2219;overflow:hidden;margin:14px 0"><i style="position:absolute;left:40%;width:20%;top:0;bottom:0;background:rgba(111,220,149,.35)"></i><span id="minimk" style="position:absolute;top:10px;font-size:34px;left:0">🏃</span></div><button class="pri" data-mini="x" style="width:100%;font-size:20px;padding:14px">¡Cruzar!</button>`;
   else if (!fin) { const z = M0.tipo === 'arq' ? [['⬅️', 0], ['⬆️', 1], ['➡️', 2]] : [['↖️', 0], ['⬆️', 1], ['↗️', 2], ['↙️', 0], ['⬇️', 1], ['↘️', 2]];
     juego = `<div style="border:6px solid #f4f2e8;border-bottom:0;border-radius:6px 6px 0 0;background:repeating-linear-gradient(90deg,#0f3326 0 18px,#123a2c 18px 36px);display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;margin-top:12px">${z.map(([e, col], i) => `<button data-mini="${col}" data-fila="${i < 3 ? 0 : 1}" style="height:64px;font-size:24px;background:rgba(255,255,255,.06);border:2px dashed rgba(255,255,255,.35)">${e}</button>`).join('')}</div><div style="height:46px;background:linear-gradient(#1c6b3e,#145a32);border-radius:0 0 12px 12px;display:grid;place-items:center;font-size:26px">${M0.tipo === 'arq' ? '⚽' : '🧤'}</div>` }
-  el.innerHTML = `<div class="card" style="max-width:420px;width:100%"><h3>${tit}</h3><p class="mut">${ayuda} Cada acierto suma un 5% más al entrenamiento de hoy.</p>
-   <div class="row" style="justify-content:space-between"><b>${fin ? 'Terminaste' : `Intento ${M0.tiro + 1} de 3`}</b><span style="font-size:20px">${marca}</span></div>${juego}
+  el.innerHTML = `<div class="card" style="max-width:420px;width:100%"><h3>${tit}</h3><p class="mut">${ayuda} ${M0.duelo ? 'Duelo de penales: gana el que hace más goles.' : 'Cada acierto suma un 5% más al entrenamiento de hoy.'}</p>
+   <div class="row" style="justify-content:space-between"><b>${fin ? 'Terminaste' : `Intento ${M0.tiro + 1} de ${M0.max}`}</b><span style="font-size:20px">${marca}</span></div>${juego}
    ${M0.msg ? `<p style="text-align:center;margin:10px 0 0"><b class="${M0.ultimoOk ? 'okc' : 'badc'}">${esc(M0.msg)}</b></p>` : ''}
-   <div class="row" style="justify-content:center;margin-top:12px">${fin ? `<button class="pri" data-mini="fin">Terminar: +${M0.ok * 5}% al entrenamiento</button>` : '<button class="sm" data-mini="rapido">Entrenar rápido (sin minijuego)</button>'}<button class="sm no" data-mini="cerrar">Cancelar</button></div></div>`;
-  if (!fin && M0.tipo === 'def') { M0.t0 = Date.now(); const mover = () => { const mk = document.getElementById('minimk'); if (!mk || !S.mini || S.mini.tiro >= 3) return; mk.style.left = (posDef() * 88) + '%'; requestAnimationFrame(mover) }; requestAnimationFrame(mover) }
+   <div class="row" style="justify-content:center;margin-top:12px">${fin ? `<button class="pri" data-mini="fin">${M0.duelo ? `Enviar mi resultado (${M0.ok} de ${M0.max})` : `Terminar: +${M0.ok * 5}% al entrenamiento`}</button>` : M0.duelo ? '' : '<button class="sm" data-mini="rapido">Entrenar rápido (sin minijuego)</button>'}<button class="sm no" data-mini="cerrar">Cancelar</button></div></div>`;
+  if (!fin && M0.tipo === 'def') { M0.t0 = Date.now(); const mover = () => { const mk = document.getElementById('minimk'); if (!mk || !S.mini || S.mini.tiro >= S.mini.max) return; mk.style.left = (posDef() * 88) + '%'; requestAnimationFrame(mover) }; requestAnimationFrame(mover) }
 }
 const posDef = () => { const t = (Date.now() - S.mini.t0) / (1100 - S.mini.tiro * 180); return 1 - Math.abs((t % 2) - 1) };
 function jugarMini(v, b) {
   const M0 = S.mini; if (!M0) return;
   if (v === 'cerrar') { S.mini = null; drawMini(); return }
   if (v === 'rapido') { S.mini = null; drawMini(); hacer({ t: 'entrenar', atr: M0.atr }); return }
-  if (v === 'fin') { S.mini = null; drawMini(); hacer({ t: 'entrenar', atr: M0.atr, mj: M0.ok }); return }
-  if (M0.tiro >= 3) return; let ok, msg; const lado = ['a la izquierda', 'al medio', 'a la derecha'];
+  if (v === 'fin') { S.mini = null; drawMini(); if (M0.duelo) hacer(M0.duelo.id ? { t: 'dueloResp', id: M0.duelo.id, res: M0.res } : { t: 'dueloRetar', uid: M0.duelo.para, res: M0.res }); else hacer({ t: 'entrenar', atr: M0.atr, mj: M0.ok }); return }
+  if (M0.tiro >= M0.max) return; let ok, msg; const lado = ['a la izquierda', 'al medio', 'a la derecha'];
   if (M0.tipo === 'def') { const x = posDef(); ok = x >= .4 && x <= .6; msg = ok ? '¡Cruce perfecto! Le sacaste la pelota' : x < .4 ? 'Llegaste tarde: se te fue' : 'Te anticipaste de más: te gambeteó' }
   else { const r = Math.floor(Math.random() * 3), col = +v;
     if (M0.tipo === 'arq') { ok = r === col; msg = ok ? `¡La atajaste! Pateó ${lado[r]}` : `Gol: pateó ${lado[r]} y vos te tiraste ${lado[col]}` }
@@ -792,6 +801,111 @@ function jugarMini(v, b) {
 }
 // ---- Momentos del DT a pantalla completa ----
 const MOMENTOS_DT = ['compra', 'v1', 'clasico', 'asc', 'camp'];
+
+// ===================== Partido animado, contra amigos, historia y estilo (pantallas) =====================
+// ---- Cancha animada con relato ----
+const hashN = (...a) => { let h = 2166136261; a.join('|').split('').forEach(ch => { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) }); return (h >>> 0) / 4294967296 };
+const RELATO = {
+  gol: ['¡GOOOOOL! ¡{n} la manda a guardar!', '¡QUÉ GOLAZO de {n}! ¡Imposible para el arquero!', '¡Adentro! {n} no perdona', '¡Gol, gol, gol! ¡{n} la clavó!'],
+  ata: ['¡Tapadón de {a}! Le sacó el gol a {n}', '¡Qué manos de {a}! {n} ya lo gritaba', '{n} le pegó fuerte… ¡y {a} la sacó!'],
+  pal: ['¡Uhhh! ¡{n} la estrelló en el palo!', '¡La madera salvó al arquero! Remate de {n}'],
+  afu: ['{n} le pegó y se fue cerca del palo', '¡La tiró a la tribuna {n}!', '{n} probó de lejos: desviado'],
+  ama: ['Amarilla para {n}: se la ganó', 'El árbitro saca la amarilla: {n}'],
+  roja: ['¡Roja para {n}! Se va a las duchas', '¡Expulsado {n}! Su equipo se queda con uno menos'],
+  qui: ['¡Cruce salvador de {n}! Le sacó la pelota en el área'],
+  nada: ['Se juega en la mitad de la cancha…', 'Los dos equipos se estudian', 'Toque, toque… buscan el hueco', 'Pelota dividida en el medio']
+};
+function canchaVivo(Lg, m, min, t0) {
+  const evs = m.ev.filter(e => e[0] <= min && ['gol', 'ata', 'pal', 'afu', 'ama', 'roja', 'qui'].includes(e[1])), e = evs[evs.length - 1], cerca = e && min - e[0] <= 2;
+  const nom = i => i == null ? '' : esc(apellido(Lg.pl[i].n)), ch = [Lg.clubs[m.h], Lg.clubs[m.a]];
+  let relato, svgJ = '';
+  if (cerca) {
+    const s = e[2], ar = s === 0, X = x => ar ? x : 380 - x, hs = hashN(m.h, m.a, e[0], e[1], e[3]), y0 = 60 + hs * 120, atk = ch[s], def = ch[1 - s];
+    const fin = { gol: [377, 105 + hs * 30], ata: [360, 115 + hs * 10], pal: [373, hs < .5 ? 100 : 140], afu: [386, hs < .5 ? 80 : 160], qui: [300, y0], ama: [230, y0], roja: [230, y0] }[e[1]];
+    const ini = [['ama', 'roja', 'qui'].includes(e[1]) ? 200 : 235 + hs * 30, y0], dur = 1.3, el = Math.max(0, (Date.now() - t0(e[0])) / 1000);
+    const anim = `@keyframes b${e[0]}${e[1]}{from{transform:translate(${X(ini[0])}px,${ini[1]}px)}to{transform:translate(${X(fin[0])}px,${fin[1]}px)}}`;
+    svgJ = `<style>${anim}</style><path d="M${X(ini[0])} ${ini[1]} Q${X((ini[0] + fin[0]) / 2)} ${Math.min(ini[1], fin[1]) - 30} ${X(fin[0])} ${fin[1]}" stroke="#ffd23f" stroke-width="2.5" fill="none" stroke-dasharray="6 5"/>
+     <circle cx="${X(ini[0])}" cy="${ini[1]}" r="9" fill="${atk.c1}" stroke="${atk.c2}" stroke-width="2"/><circle cx="${X(300)}" cy="${y0 - 25}" r="8" fill="${def.c1}" stroke="${def.c2}" stroke-width="2"/><circle cx="${X(318)}" cy="${y0 + 22}" r="8" fill="${def.c1}" stroke="${def.c2}" stroke-width="2"/><circle cx="${X(362)}" cy="120" r="8" fill="#ffd23f" stroke="#fff" stroke-width="2"/>
+     <g style="animation:b${e[0]}${e[1]} ${dur}s ease-out ${-el}s forwards"><text x="-9" y="6" font-size="18">⚽</text></g>`;
+    const f = RELATO[e[1]], k = Math.floor(hs * f.length); relato = f[k].replace('{n}', nom(e[3])).replace('{a}', nom(e[4]));
+    if (e[1] === 'gol') { const p = Lg.pl[e[3]], H = p.h && Lg.hum[p.h]; if (H && H.festejo && M.ESTILO[H.festejo]) relato += ` ${M.ESTILO[H.festejo].e} ¡Festeja con ${M.ESTILO[H.festejo].n.replace('Festejo: ', '')}!` }
+  } else { const k = Math.floor(min / 3), ph = hashN(m.h, k); relato = RELATO.nada[Math.floor(ph * RELATO.nada.length)]; svgJ = `<g style="transform:translate(${150 + ph * 80}px,${80 + hashN(m.a, k) * 80}px);transition:transform 2s"><text x="-9" y="6" font-size="18">⚽</text></g>` }
+  const rayas = [...Array(10)].map((_, i) => `<rect x="${i * 38}" width="19" height="240" fill="#1f7343"/>`).join('');
+  return `<svg viewBox="0 0 380 240" width="100%" style="border-radius:12px;display:block;margin-top:10px"><rect width="380" height="240" fill="#1c6b3e"/>${rayas}<g fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2"><rect x="6" y="6" width="368" height="228"/><line x1="190" y1="6" x2="190" y2="234"/><circle cx="190" cy="120" r="30"/><rect x="6" y="70" width="46" height="100"/><rect x="328" y="70" width="46" height="100"/><rect x="2" y="100" width="4" height="40" stroke="#fff"/><rect x="374" y="100" width="4" height="40" stroke="#fff"/></g>${svgJ}</svg>
+   <div style="margin-top:8px;padding:8px 12px;border-radius:12px;background:${cerca && e[1] === 'gol' ? '#2a2a10' : '#0a2219'};border:1px solid ${cerca && e[1] === 'gol' ? 'var(--acc)' : 'var(--ln)'}"><b>🎙️ "${relato}"</b></div>`;
+}
+function statsVivo(Lg, m, min) {
+  const ev = m.ev.filter(e => e[0] <= min), cnt = (ts, s) => ev.filter(e => ts.includes(e[1]) && e[2] === s).length, ch = [Lg.clubs[m.h], Lg.clubs[m.a]];
+  const fila = (n, ts) => { const a = cnt(ts, 0), b = cnt(ts, 1), t = a + b || 1; return `<div style="margin:6px 0"><div class="row" style="justify-content:space-between;font-size:14px"><b>${a}</b><span class="mut">${n}</span><b>${b}</b></div><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:#0a2219"><i style="width:${a / t * 100}%;background:${ch[0].c1}"></i><i style="flex:1"></i><i style="width:${b / t * 100}%;background:${ch[1].c1}"></i></div></div>` };
+  return `<div class="card" style="margin-top:12px"><h3>📊 En vivo</h3>${fila('Remates', ['gol', 'ata', 'pal', 'afu'])}${fila('Al arco', ['gol', 'ata'])}${fila('Amarillas', ['ama'])}${fila('Rojas', ['roja'])}</div>`;
+}
+function vibrarGoles(Lg, m, min) { // el celular vibra con los goles de tu jugador o de tu club
+  const h = rol() === 'jug' ? yo() : null, cid = h ? Lg.pl[h.pid].c : (miClubDT() || {}).id, s = m.h === cid ? 0 : m.a === cid ? 1 : -1; if (s < 0) return;
+  const g = m.ev.filter(e => e[1] === 'gol' && e[0] <= min && e[2] === s && (!h || e[3] === h.pid || true)).length, clave = `${Lg.ult.n}-${m.h}`;
+  if (S.vib && S.vib.k === clave && g > S.vib.g && navigator.vibrate) navigator.vibrate([200, 80, 200]); S.vib = { k: clave, g };
+}
+// ---- Rumor y jugador de la fecha ----
+function cardRumor(Lg) { const h = yo(); if (!h || !h.rumor || h.rumor.temp !== Lg.temp || Lg.f - h.rumor.k > 4) return ''; const c = Lg.clubs[h.rumor.c]; return `<div class="card" style="border-color:var(--acc)"><h3>👀 Rumores de pases</h3><p style="margin:0">"Según la radio, <b>${esc(c.n)}</b> (${M.DIVS[c.dv]}) mandó a alguien a verte en los últimos partidos."</p><p class="mut" style="font-size:13px">Si seguís así, en la próxima ventana te puede llegar la oferta.</p></div>` }
+function cardJdf(Lg) {
+  const j = Lg.jdf; if (!j || j.k !== Lg.f || j.temp !== Lg.temp || Lg.medio || enVivo(Lg)) return ''; const c = Lg.clubs[j.cid], p = Lg.pl[j.pid], H = Lg.hum[j.uid];
+  return `<div class="card" style="background:radial-gradient(circle at 50% 0,#1f6b4d,#10261c)"><div style="font-size:13px;letter-spacing:3px;color:var(--acc)">⭐ JUGADOR DE LA FECHA ${j.k} · ${M.PX[Lg.co].n.toUpperCase()}</div>
+   <div class="row" style="gap:14px;margin-top:8px;flex-wrap:nowrap">${H ? avatar(H.look, c.c1, c.c2, H.dorsal, 64, c.cam) : escudo(c, 60)}<div><div style="font-family:'Barlow Condensed';font-size:28px;font-weight:700">${esc(j.n)}</div><span class="mut">${esc(c.n)} · ${M.DIVS[j.dv]} · calificación ${String(j.r).replace('.', ',')}${j.g ? ` · ${j.g} gol${j.g > 1 ? 'es' : ''}` : ''}</span><br><button class="lnk" data-act="verPerfil" data-pid="${j.pid}">Ver su perfil</button></div></div></div>`;
+}
+// ---- Perfil público (link para compartir) ----
+const linkPerfil = (co, pid) => `${location.origin}/#perfil-${co}-${pid}`;
+function vistaPerfilPag() {
+  const P = S.perfil, Lg = P.Lg; if (!Lg) return '<div class="wrap" style="padding-block:40px"><p class="mut">Cargando el perfil…</p></div>';
+  const p = Lg.pl[P.pid], h = p && p.h && Lg.hum[p.h]; if (!h) return `<div class="wrap" style="padding-block:40px"><h1>La <span class="acc">Plantilla</span></h1><p>Ese perfil ya no existe.</p><button class="pri" data-act="cerrarPerfil">Ir al juego</button></div>`;
+  const c = Lg.clubs[p.c], marco = h.estilo && h.estilo.marco, med = MEDALLAS.filter(m => m[2](h));
+  const hist = (h.hitos || []).filter(x => !x.o).map(x => ({ n: x.n, temp: x.temp, t: `${ICON_HITO[x.k] || '•'} ${x.t}` })).concat((h.hist || []).map(x => ({ n: x.n, temp: x.temp, t: x.t }))).sort((a, b) => b.n - a.n).slice(0, 12);
+  return `<div class="wrap" style="padding-block:20px 40px;max-width:560px"><h1 style="margin-bottom:12px">La <span class="acc">Plantilla</span></h1>
+   <div class="card" style="${marco ? 'border:3px solid #ffd23f;box-shadow:0 0 18px rgba(255,210,63,.35)' : ''}"><div class="row" style="gap:14px;flex-wrap:nowrap">${avatar(h.look, c.c1, c.c2, h.dorsal, 90, c.cam)}<div><div style="font-family:'Barlow Condensed';font-size:32px;font-weight:700">${esc(h.nombre)}${marco ? ' 🏅' : ''}</div><span class="mut">${M.POSN[h.pos]} · ${esc(c.n)} · ${M.DIVS[c.dv]} · ${M.PX[Lg.co].f}</span></div></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;margin:14px 0">${[[h.est.g, 'goles'], [h.est.pj, 'partidos'], [med.length, 'medallas'], [(h.fama || 0).toLocaleString('es-AR'), 'seguidores']].map(([v, n]) => `<div><b style="font-size:20px;color:var(--acc)">${v}</b><br><span class="mut" style="font-size:12px">${n}</span></div>`).join('')}</div>
+    <p style="font-size:24px;margin:0">${med.map(m => m[0]).join(' ')}</p></div>
+   ${hist.length ? `<div class="card" style="margin-top:12px"><h3>📖 Su historia</h3>${hist.map(x => `<p style="margin:6px 0"><b>${esc(x.t)}</b> <span class="mut" style="font-size:13px">· temporada ${x.temp}</span></p>`).join('')}</div>` : ''}
+   <div class="card" style="margin-top:12px;text-align:center"><p style="margin:0 0 8px"><b>¿Jugador o DT?</b> Armá tu carrera en La Plantilla: partidos en vivo todos los días.</p><button class="pri" data-act="cerrarPerfil">${tieneRol() ? 'Volver al juego' : 'Jugar gratis'}</button></div></div>`;
+}
+async function abrirPerfil(co, pid) { S.perfil = { co, pid, Lg: G && G.ligas && G.ligas[co] }; render(); if (!S.perfil.Lg && location.protocol !== 'file:') { try { S.perfil.Lg = await (await fetch('/api/liga/' + co)).json() } catch { } render() } }
+// ---- Desafíos entre DTs y torneo relámpago ----
+function cardDesafios(Lg) {
+  const c = miClubDT(); if (!c) return ''; const ds = (Lg.desafios || []).filter(d => d.a === c.id || d.b === c.id).slice(-6).reverse(), rivales = Lg.clubs.filter(x => x.dt && x.id !== c.id), sh = id => esc(Lg.clubs[id].sh);
+  const fila = d => { const r = d.res; if (d.estado === 'pend' && d.b === c.id) return `<div style="padding:8px 0;border-bottom:1px solid var(--ln)"><b>⚔️ ${esc(Lg.clubs[d.a].n)} te desafió</b><div class="row" style="margin-top:6px"><button class="pri sm" data-act="desafioSi" data-id="${d.id}">Aceptar y jugar</button><button class="sm" data-act="desafioNo" data-id="${d.id}">Ahora no</button></div></div>`;
+    if (d.estado === 'pend') return `<p class="mut" style="margin:6px 0">⏳ Esperando que ${esc(Lg.clubs[d.b].n)} acepte.</p>`; if (d.estado === 'no') return `<p class="mut" style="margin:6px 0">${esc(Lg.clubs[d.b].n)} no aceptó.</p>`;
+    return `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--ln)"><span>${sh(d.a)} <b>${r.gh} - ${r.ga}</b> ${sh(d.b)}${r.pen ? ` <span class="mut">(pen. ${r.pen[0]}-${r.pen[1]})</span>` : ''} ${r.w === c.id ? '✅' : '❌'}</span><button class="sm" data-act="verDesafio" data-id="${d.id}">Ver</button></div>` };
+  return `<div class="card"><h3>⚔️ Desafíos</h3><p class="mut">Retá al club de otro DT de ${M.PX[Lg.co].n} a un amistoso: se juega apenas acepta. El que gana se lleva 500 hinchas.</p>
+   ${rivales.length ? `<div class="row" style="flex-wrap:nowrap"><select id="desel" style="flex:1">${rivales.map(x => `<option value="${x.id}">${esc(x.n)} (${M.DIVS[x.dv]}) · ${esc(Lg.dts[x.dt] ? Lg.dts[x.dt].nombre : '')}</option>`).join('')}</select><button class="pri" data-act="desafiar">Desafiar</button></div>` : '<p class="mut">Todavía no hay otros clubes con DT en este país. ¡Invitá a tus amigos!</p>'}${ds.map(fila).join('')}</div>`;
+}
+function cardTorneo(Lg) {
+  const c = miClubDT(); if (!c) return ''; const T = Lg.torneo || { estado: 'ins', ins: [] }, U = Lg.torneoUlt, sh = id => id == null ? '—' : esc(Lg.clubs[id].sh), anot = T.ins.includes(c.id);
+  const cuadro = X => X && X.rondas ? `<div style="display:grid;grid-template-columns:repeat(${X.rondas.length},1fr);gap:6px;font-size:13px;margin-top:8px">${X.rondas.map((r, i) => `<div style="display:grid;gap:6px;align-content:center">${r.map(p => `<div style="background:#0a2219;border-radius:8px;padding:6px;${p.w === c.id ? 'border:1px solid #6fdc95' : ''}">${p.b == null ? `${sh(p.a)} pasa` : `${sh(p.a)} ${p.gh}-${p.ga} ${sh(p.b)}${p.pen ? '*' : ''}`}</div>`).join('')}<span class="mut" style="text-align:center;font-size:11px">${['Cuartos', 'Semis', 'Final'][i]}</span></div>`).join('')}</div>` : '';
+  return `<div class="card"><h3>🏆 Torneo relámpago</h3><p class="mut">Hasta 8 clubes con DT del país. El sábado a las 22 h se juegan cuartos y semis, y el domingo la final. Premio: ${M.PREMIO_TORNEO[c.dv].toLocaleString('es-AR')} para la caja y 1.500 hinchas.</p>
+   ${T.estado === 'ins' ? `<p>Anotados: <b>${T.ins.length} de 8</b> ${T.ins.map(sh).join(' · ')}</p>${anot ? '<p class="okc">✅ Tu club está anotado.</p>' : '<button class="pri" data-act="torneo">Anotar mi club</button>'}<p class="mut" style="font-size:13px">Se necesitan al menos 4 clubes.</p>` : `<p><b>¡Se está jugando!</b> La final es el domingo a las 22 h.</p>${cuadro(T)}`}
+   ${U ? `<p style="margin:10px 0 0">Último campeón: <b class="acc">${esc(Lg.clubs[U.camp].n)}</b></p>${cuadro(U)}` : ''}</div>`;
+}
+// ---- Duelo de penales entre jugadores ----
+function cardDuelos(Lg) {
+  const h = yo(); if (!h) return ''; const ds = (Lg.duelos || []).filter(d => d.de === h.uid || d.para === h.uid).slice(-6).reverse(), rivales = Object.values(Lg.hum).filter(x => x.uid !== h.uid && !x.bot), nom = u => esc((Lg.hum[u] || {}).nombre || '?'), sum = a => a ? a.reduce((x, y) => x + y, 0) : 0, ic = a => a ? a.map(x => x ? '✅' : '❌').join('') : '';
+  return `<div class="card"><h3>🥅 Duelo de penales</h3><p class="mut">5 penales cada uno con el minijuego. El que gana suma 300 seguidores. No se apuesta nada.</p>
+   ${rivales.length ? `<div class="row" style="flex-wrap:nowrap"><select id="dusel" style="flex:1">${rivales.map(x => `<option value="${x.uid}">${esc(x.nombre)} · ${esc(Lg.clubs[Lg.pl[x.pid].c].sh)}</option>`).join('')}</select><button class="pri" data-act="dueloRetar">Desafiar</button></div>` : '<p class="mut">Todavía no hay otros jugadores en este país. ¡Invitá a tus amigos!</p>'}
+   ${ds.map(d => d.estado === 'pend' && d.para === h.uid ? `<div style="padding:8px 0;border-bottom:1px solid var(--ln)"><b>${nom(d.de)} te desafió</b> · hizo ${sum(d.rA)} de 5<div class="row" style="margin-top:6px"><button class="pri sm" data-act="dueloResp" data-id="${d.id}">¡Patear mis 5!</button></div></div>`
+    : d.estado === 'pend' ? `<p class="mut" style="margin:6px 0">⏳ ${nom(d.para)} todavía no pateó (vos hiciste ${sum(d.rA)}).</p>` : `<div style="padding:6px 0;border-bottom:1px solid var(--ln)"><div class="row" style="justify-content:space-between"><span>${nom(d.de)} <b>${sum(d.rA)} - ${sum(d.rB)}</b> ${nom(d.para)}</span><span>${d.w === h.uid ? '✅ Ganaste' : d.w ? '❌' : '🤝 Empate'}</span></div><span style="font-size:14px">${ic(d.rA)} · ${ic(d.rB)}</span></div>`).join('')}</div>`;
+}
+// ---- Tienda de estilo, festejo y look ----
+function cardEstilo(Lg) {
+  const h = yo(); if (!h) return ''; const E = h.estilo || {}, fes = Object.keys(M.ESTILO).filter(k => M.ESTILO[k].fes && E[k]);
+  return `<div class="card" style="grid-column:1/-1"><h3>👕 Tienda de estilo</h3><p class="mut">Solo para lucirte: no te hacen jugar mejor. ${ONLINE() && !NET.beta ? 'Se paga con Mercado Pago (o a mano, abajo).' : ONLINE() ? 'Durante la prueba del juego no se cobra.' : 'En el modo local el pago es de mentira.'}</p>
+   ${Object.entries(M.ESTILO).map(([k, x]) => `<div class="it"><div class="row" style="gap:10px;flex-wrap:nowrap"><span style="width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:#0a2219;flex:none">${x.e}</span><div><b>${esc(x.n)}</b><br><span class="mut" style="font-size:13px">${esc(x.d)}</span></div></div><div>${E[k] || (k === 'pack' && Object.keys(M.ESTILO).every(j => j === 'pack' || E[j])) ? '<span class="chip y">Lo tenés</span>' : `<button class="pri sm" data-act="comprarEstilo" data-item="${k}">US$ ${x.usd}</button>`}</div></div>`).join('')}
+   ${fes.length ? `<p style="margin:10px 0 4px"><b>Tu festejo de gol:</b></p><div class="opts">${fes.map(k => `<button class="sm ${h.festejo === k ? 'sel' : ''}" data-act="festejo" data-f="${k}">${M.ESTILO[k].e} ${esc(M.ESTILO[k].n.replace('Festejo: ', ''))}</button>`).join('')}</div>` : ''}
+   ${ONLINE() && !NET.beta ? cardPagoManual(Lg, 'estilo', 'Pack completo', 0, M.ESTILO.pack.ars, M.ESTILO.pack.usd) : ''}</div>`;
+}
+const ACCS = ['Nada', 'Vincha', 'Aro', 'Tatuaje en el cuello'];
+function cardLook(Lg) {
+  const h = yo(); if (!h) return ''; if (!S.look || S.look.uid !== h.uid) S.look = { uid: h.uid, ...h.look }; const L0 = S.look, c = Lg.clubs[Lg.pl[h.pid].c];
+  const opt = (k, lista, n) => `<div><div class="lab">${n}</div><div class="opts">${lista.map((x, i) => `<button class="sm ${(L0[k] || 0) === i ? 'sel' : ''}" data-lk="${k}" data-v="${i}">${x}</button>`).join('')}</div></div>`;
+  return `<div class="card"><h3>🧑🏽 Tu jugador</h3><div class="row" style="justify-content:center">${avatar(L0, c.c1, c.c2, h.dorsal, 120, c.cam)}</div>${h.estilo && h.estilo.b_oro ? '<p class="acc" style="text-align:center;margin:4px 0">👟✨ Botines dorados</p>' : ''}
+   <div class="grid" style="gap:10px;margin-top:8px">${opt('pelo', PELOS, 'Peinado')}${opt('barba', BARBAS, 'Cara')}${opt('acc', ACCS, 'Detalle')}</div>
+   <button class="pri" data-act="guardarLook" style="margin-top:10px">Guardar look</button></div>`;
+}
 
 function vistaInicio(Lg) {
   const h = yo(), p = Lg.pl[h.pid], c = Lg.clubs[p.c], nx = M.proxima(Lg), hoy = h.hoy && h.hoy.n === nx;
@@ -887,6 +1001,7 @@ function vistaVivoLiga(Lg) {
    <div class="row" style="justify-content:space-between"><span class="mut">${M.esClasico(Lg, m.h, m.a) ? '<b class="acc">🔥 CLÁSICO</b> · ' : ''}Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">${vivoTxt(Lg)}</span>` : '<span class="chip">Final</span>'}</div>
    <div class="score" style="margin:14px 0"><div>${escudo(Lg.clubs[m.h], 44)}<div><b>${esc(Lg.clubs[m.h].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(0)} de 11</span></div><div class="g">${g[0]} - ${g[1]}</div><div>${escudo(Lg.clubs[m.a], 44)}<div><b>${esc(Lg.clubs[m.a].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(1)} de 11</span></div></div>
    ${live ? `<div class="bar"><i style="width:${Math.min(100, live / 90 * 100)}%"></i></div>` : ''}
+   ${live ? canchaVivo(Lg, m, live, mm => mm <= 45 ? u.t + (mm - 1) * u.vel : (u.t2 || u.t) + (mm - 46) * u.vel) : ''}
    ${!live && yoJ ? `<p style="margin-top:12px">Tu calificación: <b class="acc">${dec(m.rat[pid])}</b>${m.fig === pid ? ' · ⭐ ¡Fuiste la figura!' : ` · Figura: ${esc(Lg.pl[m.fig].n)}`}</p>` : ''}
    ${h && !yoJ ? '<p class="mut" style="margin-top:12px">No jugaste este partido.</p>' : ''}
    ${!live && !h ? `<p style="margin-top:12px" class="mut">Figura: ${esc(Lg.pl[m.fig].n)} (${dec(m.rat[m.fig])})</p>` : ''}
@@ -895,6 +1010,7 @@ function vistaVivoLiga(Lg) {
   </div>
   <div class="card"><h3>Los otros partidos</h3><div class="scroll"><table>${otros.map(x => { const gg = golesHasta(x, min); return `<tr><td class="w">${clubTxt(Lg, x.h)}</td><td class="n"><b>${gg[0]} - ${gg[1]}</b></td><td class="w">${clubTxt(Lg, x.a)}</td></tr>` }).join('')}</table></div>
    ${live ? '<p class="mut" style="margin-top:10px">Los resultados se van actualizando solos.</p>' : ''}</div></div>
+  ${live ? statsVivo(Lg, m, live) : ''}${live ? (vibrarGoles(Lg, m, live), '') : ''}
   ${!live && !Lg.medio && m.rat ? resumenPartido(Lg, m) : ''}
   ${equiposPartido(Lg, m, pid, F)}`;
 }
@@ -1040,7 +1156,7 @@ function cardRanking(Lg) {
   const fl = x => amb === 'lat' || x.co === Lg.co, flag = x => amb === 'lat' ? M.PX[x.co].f + ' ' : '';
   let filas;
   if (cat === 'dt') filas = R.dt.filter(fl).sort((a, b) => a.dv - b.dv || a.pos - b.pos || b.pts - a.pts).slice(0, 25).map((x, i) => `<tr class="${x.n === yoN ? 'me' : ''}"><td>${i + 1}</td><td>${flag(x)}<b>${esc(x.n)}</b><br><span class="mut" style="font-size:13px">${esc(x.c)} · ${M.DIVS[x.dv]}</span></td><td class="n">${x.pos}º<br><span class="mut" style="font-size:13px">${x.pts} pts</span></td></tr>`);
-  else filas = R.jug.filter(fl).filter(x => cat === 'niv' || x[cat] > 0).sort((a, b) => b[cat] - a[cat] || b.niv - a.niv).slice(0, 25).map((x, i) => `<tr class="${x.n === yoN ? 'me' : ''}"><td>${i + 1}</td><td>${flag(x)}<b>${esc(x.n)}</b> <span class="mut">${M.POSN ? esc(M.POSN[x.pos] || x.pos) : x.pos}</span><br><span class="mut" style="font-size:13px">${esc(x.c)} · ${M.DIVS[x.dv]}</span></td><td class="n"><b>${cat === 'niv' ? dec(x.niv) : x[cat]}</b><br><span class="mut" style="font-size:13px">${x.pj} PJ</span></td></tr>`);
+  else filas = R.jug.filter(fl).filter(x => cat === 'niv' || x[cat] > 0).sort((a, b) => b[cat] - a[cat] || b.niv - a.niv).slice(0, 25).map((x, i) => `<tr class="${x.n === yoN ? 'me' : ''}"><td>${i + 1}</td><td>${flag(x)}<b${x.mar ? ' style="color:#ffd23f"' : ''}>${esc(x.n)}${x.mar ? ' 🏅' : ''}</b> <span class="mut">${M.POSN ? esc(M.POSN[x.pos] || x.pos) : x.pos}</span><br><span class="mut" style="font-size:13px">${esc(x.c)} · ${M.DIVS[x.dv]}</span></td><td class="n"><b>${cat === 'niv' ? dec(x.niv) : x[cat]}</b><br><span class="mut" style="font-size:13px">${x.pj} PJ</span></td></tr>`);
   return `<div class="card" style="margin-top:16px"><h3>🏆 Ranking de personas</h3>${head}${filas.length ? `<div class="scroll"><table>${filas.join('')}</table></div>` : '<p class="mut">Todavía no hay nadie en este ranking.</p>'}<p class="mut" style="font-size:13px;margin-top:6px">Solo personas, no la máquina. ${ONLINE() ? 'Se actualiza cada 10 minutos.' : ''} <button class="lnk" data-act="verRanking">Actualizar</button></p><button class="sm" data-act="verSalon">🏛️ ${S.verSalon ? 'Ocultar' : 'Ver'} el Salón de la Fama</button></div>`;
 }
 function cardIdeal(Lg, dv) {
@@ -1064,7 +1180,7 @@ function vistaTienda(Lg) {
     if (it.cat === 'mas' && h.mas === nx) return '<span class="mut">Ya hoy</span>';
     return null;
   };
-  return `<p class="mut">Tenés <b class="acc">${fm(h.plata)}</b>. Cobrás ${fm(h.sueldo)} por fecha, más premios por goles, asistencias, victorias y por ser la figura. Todo es plata del juego.</p>
+  return `<div class="grid g2" style="margin-bottom:16px">${cardEstilo(Lg)}</div><p class="mut">Tenés <b class="acc">${fm(h.plata)}</b>. Cobrás ${fm(h.sueldo)} por fecha, más premios por goles, asistencias, victorias y por ser la figura. Todo es plata del juego.</p>
   <div class="grid g2">${cats.map(([k, n, d]) => `<div class="card"><h3>${n}</h3>${d ? `<p class="mut" style="font-size:15px">${d}</p>` : ''}
    ${M.TIENDA.filter(it => it.cat === k).map(it => { const e = est(it); return `<div class="it"><div>${it.e ? it.e + ' ' : ''}<b>${esc(it.n)}</b><br><span class="mut" style="font-size:15px">${it.d ? esc(it.d) + ' · ' : ''}${fm(it.p)}${it.sub ? ' por fecha' : ''}${it.pr ? ` · +${it.pr} de prestigio` : ''}</span></div><div>${e || `<button class="sm ${h.plata >= it.p ? 'pri' : ''}" data-act="comprar" data-id="${it.id}" ${h.plata < it.p ? 'disabled' : ''}>${it.sub ? 'Contratar' : 'Comprar'}</button>`}</div></div>` }).join('')}</div>`).join('')}</div>`;
 }
@@ -1079,7 +1195,7 @@ function cardSeleccion(Lg, h) {
    ${u ? `<h3 style="margin-top:12px">Copa de Selecciones · temporada ${u.temp}</h3><p>🏆 Campeón: <b>${nom(u.campeon)}</b>${u.clasif ? '' : ` · ${M.PX[Lg.co].n} no clasificó`}</p><table>${u.log.map(x => `<tr><td class="mut">${x.fase}</td><td>${nom(x.a)}</td><td class="n"><b>${x.ga} - ${x.gb}</b>${x.pen ? ' <span class="mut">(pen.)</span>' : ''}</td><td>${nom(x.b)}</td></tr>`).join('')}</table>` : ''}</div>`;
 }
 function vistaCarrera(Lg) {
-  const cima = `<div class="grid g2" style="margin-bottom:16px">${cardFama(Lg)}${cardHistoria(Lg)}${cardMedallas()}</div>`;
+  const cima = `<div class="grid g2" style="margin-bottom:16px">${cardFama(Lg)}${cardHistoria(Lg)}${cardMedallas()}${cardLook(Lg)}<div class="card"><h3>🔗 Tu perfil</h3><p class="mut">Un link con tu jugador, tus números, tus medallas y tu historia, para mandar por WhatsApp.</p><div class="row"><button class="pri" data-act="compartirPerfil">Compartir mi perfil</button><button data-act="verPerfil" data-pid="${yo() ? yo().pid : ''}">Verlo</button></div></div></div>`;
   const h = yo(), e = h.est, pr = M.prestigio(h);
   const gente = Object.values(Lg.hum).map(x => ({ x, nv: M.nivel(x), pr: M.prestigio(x) })).sort((a, b) => b.nv - a.nv).slice(0, 20);
   return cima + `<div class="grid g2"><div class="card"><h3>Esta temporada</h3>
@@ -1096,13 +1212,13 @@ function vistaCarrera(Lg) {
 // ===================== DT =====================
 // Pago a mano (para quien no tiene Mercado Pago): transferencia o PayPal, y el comprobante por correo.
 const CORREO_PAGOS = 'republicanaranjaok@gmail.com';
-function cardPagoManual(Lg, tipo, club, dv) {
+function cardPagoManual(Lg, tipo, club, dv, pesosX, usdX) {
   if (!ONLINE() || NET.beta) return '';
-  const P = NET.precios || {}, pesos = tipo === 'edicion' ? P.edicion : dv === 1 ? P.segunda : P.club, usd = tipo === 'edicion' ? M.PRECIO_EDIT_USD : M.PRECIO_USD[dv];
+  const P = NET.precios || {}, pesos = pesosX || (tipo === 'edicion' ? P.edicion : dv === 1 ? P.segunda : P.club), usd = usdX || (tipo === 'edicion' ? M.PRECIO_EDIT_USD : M.PRECIO_USD[dv]);
   return `<details class="card" style="margin-top:12px"><summary style="cursor:pointer"><b>¿No tenés Mercado Pago? Pagá por transferencia o PayPal</b></summary>
    <ol style="padding-left:20px;margin:10px 0">
     <li>Pagá de una de estas formas:<ul><li><b>Transferencia (Argentina):</b> ${pesos ? fm(pesos).replace('$ ', '') + ' pesos' : 'el precio en pesos'} al alias <b>LacomisionLR.PREX</b></li><li><b>PayPal (cualquier país):</b> US$ ${usd} a <b>leonardoacosta222</b></li></ul></li>
-    <li>Mandá el comprobante a <b>${CORREO_PAGOS}</b> con estos datos:<ul><li>Número de operación (lo ves en el comprobante)</li><li>Club: ${club ? '<b>' + esc(club) + '</b>' : '(nombre del club que querés)'}</li><li>País: <b>${M.PX[Lg.co].n}</b></li><li>DT: <b>${esc((Lg.dts[NET.uid] || {}).nombre || '(tu nombre en el juego)')}</b></li><li>${tipo === 'edicion' ? 'Edición del club' : 'Compra del club'}</li><li>Tu código: <b>${esc(NET.uid)}</b> <button type="button" class="sm" data-act="copiarCodigo">Copiar</button></li></ul></li>
+    <li>Mandá el comprobante a <b>${CORREO_PAGOS}</b> con estos datos:<ul><li>Número de operación (lo ves en el comprobante)</li><li>${tipo === 'estilo' ? 'Artículo' : 'Club'}: ${club ? '<b>' + esc(club) + '</b>' : '(nombre del club que querés)'}</li><li>País: <b>${M.PX[Lg.co].n}</b></li><li>${tipo === 'estilo' ? 'Jugador' : 'DT'}: <b>${esc(((tipo === 'estilo' ? Lg.hum : Lg.dts)[NET.uid] || {}).nombre || '(tu nombre en el juego)')}</b></li><li>${tipo === 'estilo' ? 'Tienda de estilo (o el artículo que quieras)' : tipo === 'edicion' ? 'Edición del club' : 'Compra del club'}</li><li>Tu código: <b>${esc(NET.uid)}</b> <button type="button" class="sm" data-act="copiarCodigo">Copiar</button></li></ul></li>
    </ol>
    <p class="mut" style="font-size:14px">Se acredita a mano, en cuanto se revise el comprobante (puede tardar unas horas).</p>
    <p style="font-size:14px;margin-top:8px"><b>¿Pagaste y no te llegó?</b> <span class="mut">Por Mercado Pago se acredita solo en unos minutos: no vuelvas a pagar. Si pasó más de una hora, escribí a ${CORREO_PAGOS} con los mismos datos de arriba.</span></p></details>`;
@@ -1252,9 +1368,9 @@ function cardPagos() {
   const q = (S.pagQ || '').trim().toLowerCase(), lista = (S.pagos || []).filter(x => !q || [x.id, x.mp, x.email, x.club, x.dt].some(v => String(v || '').toLowerCase().includes(q)));
   return `<div class="card"><h3>💳 Pagos</h3><p class="mut">Esto lo ves solo vos. Buscá por la "Referencia adicional" o el número de operación de Mercado Pago.</p>
    <details style="margin:8px 0"><summary style="cursor:pointer"><b>✍️ Acreditar un pago manual (transferencia o PayPal)</b></summary>
-    <div class="grid" style="gap:8px;margin-top:8px"><input id="mcod" placeholder="Código de la cuenta (lo manda en el correo)"><select id="mtipo"><option value="club">Compra del club</option><option value="edicion">Edición del club</option></select><input id="mclub" placeholder="Nombre del club (solo para compra)"><input id="mnota" placeholder="Número de operación (para acordarte)"><button class="pri" data-act="manual">Acreditar</button></div></details>
+    <div class="grid" style="gap:8px;margin-top:8px"><input id="mcod" placeholder="Código de la cuenta (lo manda en el correo)"><select id="mtipo"><option value="club">Compra del club</option><option value="edicion">Edición del club</option><option value="estilo">Tienda de estilo (jugador)</option></select><select id="mitem">${Object.entries(M.ESTILO).map(([k, x]) => `<option value="${k}" ${k === 'pack' ? 'selected' : ''}>${x.e} ${x.n} (solo para estilo)</option>`).join('')}</select><input id="mclub" placeholder="Nombre del club (solo para compra)"><input id="mnota" placeholder="Número de operación (para acordarte)"><button class="pri" data-act="manual">Acreditar</button></div></details>
    ${S.pagos ? `<div class="row" style="margin:8px 0;flex-wrap:nowrap"><input id="pagq" placeholder="Referencia, operación, correo o club" value="${esc(S.pagQ || '')}" style="flex:1"><button data-act="verPagos">Actualizar</button></div>
-    ${lista.map(x => `<div class="it"><div><span class="mut" style="font-size:13px">${fecha(x.ts)} · ref. ${esc(x.id)}${x.mp ? ' · op. ' + esc(x.mp) : ''}</span><br><b>${x.tipo === 'club' ? 'Club ' + esc(x.club || '?') : 'Edición del club ' + esc(x.club || '')}</b> · ${fm(x.monto)} · ${EST[x.estado] || esc(x.estado)}<br><span class="mut" style="font-size:13px">${x.dt ? 'DT ' + esc(x.dt) + ' · ' : ''}${esc(x.email || '')}${x.pais ? ' · ' + M.PX[x.pais].f : ''}${x.tipo === 'club' ? (x.dueno ? ' · <b>sigue siendo dueño</b>' : ' · ya no es dueño') : ''}</span></div><div>${x.tipo === 'club' && x.dueno ? `<button class="sm no" data-act="quitarClub" data-id="${esc(x.id)}">Quitar club</button>` : ''}</div></div>`).join('') || '<p class="mut">No hay pagos con esa búsqueda.</p>'}`
+    ${lista.map(x => `<div class="it"><div><span class="mut" style="font-size:13px">${fecha(x.ts)} · ref. ${esc(x.id)}${x.mp ? ' · op. ' + esc(x.mp) : ''}</span><br><b>${x.tipo === 'club' ? 'Club ' + esc(x.club || '?') : x.tipo === 'estilo' ? 'Tienda de estilo' : 'Edición del club ' + esc(x.club || '')}</b> · ${fm(x.monto)} · ${EST[x.estado] || esc(x.estado)}<br><span class="mut" style="font-size:13px">${x.dt ? 'DT ' + esc(x.dt) + ' · ' : ''}${esc(x.email || '')}${x.pais ? ' · ' + M.PX[x.pais].f : ''}${x.tipo === 'club' ? (x.dueno ? ' · <b>sigue siendo dueño</b>' : ' · ya no es dueño') : ''}</span></div><div>${x.tipo === 'club' && x.dueno ? `<button class="sm no" data-act="quitarClub" data-id="${esc(x.id)}">Quitar club</button>` : ''}</div></div>`).join('') || '<p class="mut">No hay pagos con esa búsqueda.</p>'}`
     : '<button class="pri" data-act="verPagos">Ver pagos</button>'}</div>`;
 }
 addEventListener('input', e => { if (e.target && e.target.id === 'pagq') { S.pagQ = e.target.value; const pos = e.target.selectionStart; render(); const i = document.getElementById('pagq'); if (i) { i.focus(); i.setSelectionRange(pos, pos) } } });
@@ -1368,6 +1484,7 @@ document.addEventListener('click', ev => {
   if (b.dataset.cpos) { leerCrear(); S.crear.pos = b.dataset.cpos; render(); return }
   if (b.dataset.mini) { jugarMini(b.dataset.mini, b); return }
   if (b.dataset.prode) { S.prode.pr[b.dataset.prode] = b.dataset.v; render(); return }
+  if (b.dataset.lk) { S.look[b.dataset.lk] = +b.dataset.v; render(); return }
   if (b.dataset.csue) { leerCrear(); S.crear.sueno = b.dataset.csue; render(); return }
   if (b.dataset.sue) { S.elegirSueno = false; hacer({ t: 'sueno', s: b.dataset.sue }); return }
   if (b.dataset.clave) { elegirClave(b.dataset.clave); return }
@@ -1392,7 +1509,7 @@ document.addEventListener('click', ev => {
   if (a === 'verPagos') { api('/api/admin/pagos').then(r => { if (r.err) toast(r.err, 1); else S.pagos = r.lista; render() }); return }
   if (a === 'quitarClub') { const x = (S.pagos || []).find(y => y.id === b.dataset.id); preguntar(`¿Sacarle el club ${x ? x.club : ''} a ${x && x.dt ? x.dt : 'esta persona'}? El club vuelve a la IA. Hacelo si devolviste el pago o si no lo pagó.`, () => api('/api/admin/quitarClub', { id: b.dataset.id }).then(r => { toast(r.err || r.msg, !!r.err); api('/api/admin/pagos').then(r2 => { if (!r2.err) S.pagos = r2.lista; render() }) })); return }
   if (a === 'copiarCodigo') { (navigator.clipboard ? navigator.clipboard.writeText(NET.uid) : Promise.reject()).then(() => toast('Código copiado.'), () => toast('Tu código: ' + NET.uid)); return }
-  if (a === 'manual') { const v = id => (document.getElementById(id) || {}).value || ''; const q = { codigo: v('mcod').trim(), tipo: v('mtipo'), club: v('mclub').trim(), nota: v('mnota').trim() }; if (!q.codigo) return toast('Poné el código de la cuenta.', 1); if (q.tipo === 'club' && !q.club) return toast('Poné el nombre del club.', 1);
+  if (a === 'manual') { const v = id => (document.getElementById(id) || {}).value || ''; const q = { codigo: v('mcod').trim(), tipo: v('mtipo'), club: v('mclub').trim(), nota: v('mnota').trim(), item: v('mitem') }; if (!q.codigo) return toast('Poné el código de la cuenta.', 1); if (q.tipo === 'club' && !q.club) return toast('Poné el nombre del club.', 1);
     preguntar(`¿Acreditar ${q.tipo === 'club' ? 'el club ' + q.club : 'una edición del club'} a la cuenta ${q.codigo}? Hacelo solo si ya revisaste el comprobante.`, () => api('/api/admin/manual', q).then(r => { toast(r.err || r.msg, !!r.err); if (r.ok) api('/api/admin/pagos').then(r2 => { if (!r2.err) S.pagos = r2.lista; render() }) })); return }
   if (a === 'amistoso') { const Lg = rol() === 'jug' ? LJ() : LD(), cid = Lg && clubPropio(Lg); if (cid == null) return toast('Primero necesitás un club.', 1); const mA = M.amistoso(Lg, cid, Date.now()), yoP = rol() === 'jug' && yo() ? yo().pid : -1; mA.clave = (mA.clave || []).filter(c => c.pid === yoP); S.amis = { m: mA, t0: Date.now() }; S.view = 'amistoso'; render(); scrollTo(0, 0); return }
   if (a === 'amisFin') { S.amis = null; S.view = rol() === 'jug' ? 'inicio' : 'dtclub'; render(); return }
@@ -1402,6 +1519,18 @@ document.addEventListener('click', ev => {
   if (a === 'invitar') { const t = `¿Jugador o DT? ⚽ Sumate a La Plantilla, el juego de fútbol con partidos en vivo todos los días. Entrá con mi link y los dos ganamos un premio:`; if (navigator.share) { navigator.share({ text: t, url: linkInvitar() }).catch(() => { }) } else { (navigator.clipboard ? navigator.clipboard.writeText(t + ' ' + linkInvitar()) : Promise.reject()).then(() => toast('Copiado: pegalo en WhatsApp.'), () => toast(linkInvitar())) } return }
   if (a === 'copiarInvitar') { (navigator.clipboard ? navigator.clipboard.writeText(linkInvitar()) : Promise.reject()).then(() => toast('Link copiado.'), () => toast(linkInvitar())); return }
   if (a === 'prensa') return hacer({ t: 'prensa', op: b.dataset.op });
+  if (a === 'guardarLook') { const { uid: _u, ...look } = S.look; return hacer({ t: 'look', look }) }
+  if (a === 'festejo') return hacer({ t: 'festejo', f: b.dataset.f });
+  if (a === 'comprarEstilo') { const it = b.dataset.item, x = M.ESTILO[it]; if (ONLINE()) { preguntar(NET.beta ? `${x.n}: durante la prueba del juego no se cobra.` : `${x.n} por US$ ${x.usd}.\n\nTe llevamos a Mercado Pago para pagar.`, () => pagarOnline('estilo', { item: it }, `¡Listo! Ya tenés: ${x.n}.`)); return } preguntar(`Pago de prueba: ${x.n} por US$ ${x.usd}.\n\nEn el modo local no se cobra nada.`, () => hacer({ t: 'estilo', item: it, pago: 'prueba-' + Date.now().toString(36) })); return }
+  if (a === 'verPerfil') { const Lg = rol() === 'jug' ? LJ() : LD(); abrirPerfil(Lg.co, +b.dataset.pid); return }
+  if (a === 'cerrarPerfil') { S.perfil = null; try { history.replaceState(null, '', location.pathname) } catch { } render(); return }
+  if (a === 'compartirPerfil') { const Lg = LJ(), u = linkPerfil(Lg.co, yo().pid), t = `Mirá mi carrera en La Plantilla ⚽`; if (navigator.share) navigator.share({ text: t, url: u }).catch(() => { }); else (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copiado.'), () => toast(u)); return }
+  if (a === 'desafiar') return hacerDT({ t: 'desafiar', cid: +($('#desel') || {}).value });
+  if (a === 'desafioSi' || a === 'desafioNo') return hacerDT({ t: 'desafioResp', id: b.dataset.id, ok: a === 'desafioSi' });
+  if (a === 'verDesafio') { const Lg = LD(), d = (Lg.desafios || []).find(x => x.id === b.dataset.id); if (!d || !d.res) return; const r = d.res; S.amis = { m: { ...r, g: [r.gh, r.ga], clave: [] }, t0: Date.now(), titulo: '⚔️ Desafío' }; S.view = 'amistoso'; render(); scrollTo(0, 0); return }
+  if (a === 'torneo') return hacerDT({ t: 'torneo' });
+  if (a === 'dueloRetar') { const u = ($('#dusel') || {}).value; if (!u) return; abrirMini(null, { para: u }); return }
+  if (a === 'dueloResp') { abrirMini(null, { id: b.dataset.id }); return }
   if (a === 'negociar') return hacer({ t: 'negociar', id: b.dataset.id, pide: b.dataset.pide });
   if (a === 'prodeGuardar') { const q = { t: 'prode', pr: S.prode.pr }; return rol() === 'jug' ? hacer(q) : hacerDT(q) }
   if (a === 'capitan') return hacerDT({ t: 'capitan', pid: +($('#capsel') || {}).value });
@@ -1517,6 +1646,7 @@ G = cargar();
 // Links de invitación de ayudante: #ayudante-<país>-<código>.
 async function leerInvitacion() { const m = location.hash.match(/^#ayudante-(?:([a-z]{2})-)?([a-z0-9]+)$/); if (!m) return; S.crear = nuevoCrear('ay'); S.crear.code = m[2]; S.crear.invPais = m[1]; if (ONLINE() && m[1] && !G.ligas[m[1]]) await bajarLiga(m[1], true); render() }
 addEventListener('hashchange', leerInvitacion);
+addEventListener('hashchange', () => { const mp = location.hash.match(/^#perfil-([a-z]{2})-(\d+)$/); if (mp) abrirPerfil(mp[1], +mp[2]) });
 // Invitación de un amigo: laplantilla.net.ar/#invita-<código>. Se guarda para cuando se cree la cuenta.
 (() => { const m = location.hash.match(/^#invita-(u[a-z0-9]{6,20})$/); if (!m) return; try { localStorage.setItem('lp_ref', m[1]) } catch { } S.registro = true; history.replaceState(null, '', location.pathname) })();
 try { if (localStorage.getItem('lacarrera_local_v1') && !G) { localStorage.removeItem('lacarrera_local_v1'); S.aviso = 1 } } catch { }
@@ -1528,6 +1658,7 @@ try { if (localStorage.getItem('lacarrera_local_v1') && !G) { localStorage.remov
   if (publicado && !(srv && srv.inicio)) { document.getElementById('app').innerHTML = '<div class="wrap" style="padding-block:40px"><h1>La Plantilla</h1><p>No pudimos conectarnos con el servidor. Revisá tu internet y probá de nuevo.</p><button class="pri" onclick="location.reload()">Reintentar</button></div>'; return }
   if (srv && srv.inicio) { await entrarOnline(); await leerInvitacion() }
   else { await leerInvitacion(); render(); if (S.aviso) toast('Hubo cambios grandes en el juego: la partida de prueba anterior se borró.') }
+  const mp = location.hash.match(/^#perfil-([a-z]{2})-(\d+)$/); if (mp) abrirPerfil(mp[1], +mp[2]);
   window.__lc = 1;
 })();
 })();

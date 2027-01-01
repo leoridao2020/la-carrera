@@ -6,7 +6,7 @@ import { avisar } from './push.js';
 
 const VEL = 6000, HT_MS = 10 * 60000;
 // Novedades que merecen un aviso al celular.
-const IMPORTANTE = /oferta|convoc|lesion|premio|CAMPEONES|campeón|Cumpliste|Racha|perdés el club|en rojo|cambió de dueño|aceptó tu oferta|ayudante|ir gratis/i;
+const IMPORTANTE = /desafi|Duelo|torneo relámpago|Rumor|oferta|convoc|lesion|premio|CAMPEONES|campeón|Cumpliste|Racha|perdés el club|en rojo|cambió de dueño|aceptó tu oferta|ayudante|ir gratis/i;
 
 export class Liga extends DurableObject {
   constructor(ctx, env) {
