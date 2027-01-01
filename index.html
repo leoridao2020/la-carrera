@@ -45,17 +45,17 @@ button.sel{outline:2px solid var(--acc)}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 select,input,textarea{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--ln);background:#0a2219}
 label{display:grid;gap:4px;font-size:15px;color:var(--mut)}
-.wrap{max-width:1100px;margin:0 auto;padding:0 max(14px,3vw)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(14px,3vw)}
 .mut{color:var(--mut)}.acc{color:var(--acc)}.okc{color:var(--ok)}.badc{color:var(--bad)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.grid{display:grid;gap:12px}
+.grid{display:grid;gap:12px;align-items:start}
 .g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 .card{background:linear-gradient(180deg,#154233,var(--pn) 60px);border:1px solid var(--ln);border-radius:14px;padding:14px 16px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
 .big{font-family:"Barlow Condensed",sans-serif;font-size:40px;font-weight:700;line-height:1}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:15px}
-th,td{padding:7px 8px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:middle;white-space:nowrap}
+th,td{padding:5px 8px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:middle;white-space:nowrap}
 th{color:var(--mut);font-weight:500;font-size:14px}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 td.w{white-space:normal}
@@ -107,6 +107,7 @@ main{padding-top:12px}
 .it>div:last-child{flex:0 0 auto;max-width:42%;text-align:right}
 .it button{white-space:nowrap}
 .grid>*{min-width:0}
+.mas3{columns:3 340px;column-gap:12px}.mas3>*{break-inside:avoid;margin-bottom:12px;display:block}.mas3>details.card{display:block}.mas3 .flat{display:contents}.mas3 .pitch .ln{flex-wrap:nowrap;gap:4px}.mas3 .pc{min-width:0;flex:0 1 80px}.mas3 .flat>*{break-inside:avoid;margin:0 0 12px!important;display:block}
 .news li{margin:4px 0}.news{padding-left:18px;margin:0}
 .badge{font-size:13px;color:#1a1a0a;background:var(--acc);border-radius:6px;padding:0 6px;font-weight:700}
 .cl{display:inline-flex;align-items:center;gap:6px}
