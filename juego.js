@@ -418,7 +418,7 @@ function vistaCrear() {
   }
   if (!c.papel) return `<div class="wrap" style="padding-block:24px 40px"><h1>La <span class="acc">Plantilla</span></h1>
     <p class="mut" style="max-width:660px">Un mundo de fútbol latinoamericano con una fecha por día a las 22:00 de Argentina. ¿Cómo querés jugar?</p>
-    <div class="grid g2" style="margin-top:16px">
+    <div class="grid g2" style="margin-top:12px">
      <button class="card pick" data-papel="jug"><span style="font-size:40px">⚽</span><h2>Ser jugador</h2><span class="mut">Entrás gratis en un club de Tercera o Cuarta. Entrenás todos los días para jugar, cobrás tu sueldo y vas subiendo con ofertas de clubes mejores.</span></button>
      <button class="card pick" data-papel="dt"><span style="font-size:40px">📋</span><h2>Ser DT</h2><span class="mut">Comprás un club de Segunda (US$ ${M.PRECIO_USD[1]}), Tercera o Cuarta (US$ ${M.PRECIO_USD[3]}). Elegís el equipo, fichás jugadores, manejás la caja y le ponés nombre, escudo y camiseta. La meta: llegar a Primera.</span></button>
     </div>${volver ? `<div class="row" style="margin-top:14px">${volver}</div>` : ''}</div>`;
@@ -441,7 +441,7 @@ function vistaCrear() {
   return `<div class="wrap" style="padding-block:24px 40px"><h1>${esJug ? 'Creá tu jugador' : 'Creá tu DT'}</h1>
   <p class="mut" style="max-width:660px">${esJug ? 'Empezás gratis en la <b>Tercera o Cuarta División</b> de tu país con nivel 45. Hay una fecha todos los días: para jugar tenés que entrenar ese mismo día, y si hay jugadores mejores en tu puesto, juegan ellos. Segunda, Tercera y Cuarta tienen el mismo nivel; para llegar a Primera hay que ser muy bueno.' : `Vas a comprar un club de <b>Segunda</b> (US$ ${M.PRECIO_USD[1]}) o de <b>Tercera o Cuarta</b> (US$ ${M.PRECIO_USD[3]}). Los de Primera no se venden: la meta es llegar ascendiendo.`}
    ${otro ? `<br>Como ya sos ${c.papel === 'dt' ? 'jugador' : 'DT'} en ${M.PX[otro.pais].n}, tenés que elegir otro país (así nadie se ficha a sí mismo).` : ''}</p>
-  <div class="grid g2" style="margin-top:16px">
+  <div class="grid g2" style="margin-top:12px">
    <div class="card grid" style="gap:14px">
     <label>Nombre<input id="cnom" maxlength="28" placeholder="${esJug ? 'Por ejemplo: Tomás Benítez' : 'Por ejemplo: Profe Ramírez'}" value="${esc(c.nombre || '')}"></label>
     <label>País (${esJug ? 'jugás' : 'dirigís'} en la liga de ese país)<select id="cpais">${M.PAISES.filter(p => !otro || p.id !== otro.pais).map(p => `<option value="${p.id}" ${c.pais === p.id ? 'selected' : ''}>${p.f} ${p.n}</option>`).join('')}</select></label>
@@ -475,6 +475,15 @@ function estadoTitular(Lg, h) {
 // ---- Amistoso de práctica: se juega solo en este celular (no usa el servidor ni cuenta para la tabla) ----
 const AM_MIN = 650; // milisegundos por minuto de partido: unos 60 segundos en total
 function clubPropio(Lg) { if (rol() === 'jug') { const h = yo(); return h ? Lg.pl[h.pid].c : null } const c = miClubDT(); return c ? c.id : null }
+// Tarjetas que se pliegan: se recuerda cuáles abrió cada uno.
+const PL = new Set((() => { try { return JSON.parse(localStorage.getItem('lp_pl') || '[]') } catch { return [] } })());
+function pleg(key, html, res) {
+  const m = html && html.match(/^\s*<div class="card\s*"([^>]*)>\s*(<h3[^>]*>[\s\S]*?<\/h3>)([\s\S]*)<\/div>\s*$/); if (!m) return html || '';
+  return `<details class="card pl" data-pl="${key}"${m[1]}${PL.has(key) ? ' open' : ''}><summary>${m[2]}${res ? `<span class="plr">${res}</span>` : ''}</summary>${m[3]}</details>`;
+}
+document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.dataset || !d.dataset.pl) return; d.open ? PL.add(d.dataset.pl) : PL.delete(d.dataset.pl); try { localStorage.setItem('lp_pl', JSON.stringify([...PL])) } catch { } }, true);
+// Lista larga: muestra las primeras y el resto en "Ver más".
+const verMas = (items, n, txt = 'Ver más') => items.length <= n ? items.join('') : items.slice(0, n).join('') + `<details class="mas"><summary>${txt} (${items.length - n})</summary>${items.slice(n).join('')}</details>`;
 function cardAmistoso(Lg) {
   const cid = clubPropio(Lg); if (cid == null) return '';
   return `<div class="card"><h3>⚽ Amistoso de práctica</h3><p class="mut">Jugá ya un partido contra un club de tu división para ver cómo es. No cuenta para la tabla ni para tu nivel: el de verdad es todos los días a las 22 h.</p><button class="pri" data-act="amistoso">Jugar un amistoso</button></div>`;
@@ -542,13 +551,15 @@ function cardActivarAvisos() {
 }
 function extrasInicio(Lg) {
   if (!tieneRol()) return ''; const jug = rol() === 'jug', a = cardCompartir(Lg), b = nuevo(Lg) ? cardAmistoso(Lg) : '', c = cardActivarAvisos();
-  const d = jug ? cardPrensa(Lg) + cardJdf(Lg) + cardRumor(Lg) + cardCamino(Lg) : cardJdf(Lg) + cardCaminoClub(Lg) + cardHinchada(), todo = bannerGala(Lg) + c + d + a + b;
+  const d = jug ? cardPrensa(Lg) + cardJdf(Lg) + cardRumor(Lg) : cardJdf(Lg) + cardCaminoClub(Lg) + cardHinchada() + a, todo = bannerGala(Lg) + c + d + b;
   return todo ? `<div class="grid g2" style="margin-bottom:16px">${todo}</div>` : '';
 }
+// Camino y compartir del jugador: debajo de su tarjeta y de "Hoy".
+function medioInicio(Lg) { const t = cardCamino(Lg) + cardCompartir(Lg); return t ? `<div class="grid g2" style="margin-top:12px">${t}</div>` : '' }
 function cardAmistosoAbajo(Lg) {
   if (!tieneRol()) return ''; const jug = rol() === 'jug', a = nuevo(Lg) ? '' : cardAmistoso(Lg), b = cardInvitar();
-  const c = jug ? cardMisiones(Lg) + cardProde(Lg, Lg.clubs[Lg.pl[yo().pid].c].dv, yo().uid) + cardPuesto(Lg) + cardDuelos(Lg) : miClubDT() ? cardDesafios(Lg) + cardTorneo(Lg) + cardProde(Lg, miClubDT().dv, st().uid) + cardCapitan(Lg) : '';
-  const todo = c + a + b; return todo ? `<div class="grid g2" style="margin-top:16px">${todo}</div>` : '';
+  const pr = (dv, uid) => pleg('prode', cardProde(Lg, dv, uid), prodeRes(Lg, uid)), c = jug ? pleg('mis', cardMisiones(Lg), 'Tres tareas para cobrar un extra') + pr(Lg.clubs[Lg.pl[yo().pid].c].dv, yo().uid) + cardPuesto(Lg) + ((Lg.duelos || []).some(d => d.estado === 'pend' && d.para === yo().uid) ? cardDuelos(Lg) : pleg('duelo', cardDuelos(Lg), 'Retá a otra persona a penales')) : miClubDT() ? cardTorneo(Lg) + ((Lg.desafios || []).some(d => d.estado === 'pend' && d.b === miClubDT().id) ? cardDesafios(Lg) : pleg('desaf', cardDesafios(Lg), 'Retá a otro DT a un amistoso')) + pr(miClubDT().dv, st().uid) + pleg('capi', cardCapitan(Lg), 'Elegí quién lleva la cinta') : '';
+  const todo = c + pleg('amis', a, 'Un partido de prueba, ya mismo') + pleg('inv', b, 'Ganá plata del juego por cada amigo'); return todo ? `<div class="grid g2" style="margin-top:12px">${todo}</div>` : '';
 }
 // ---- Imagen para compartir en historias (Instagram, WhatsApp) ----
 function partidoMio(Lg) {
@@ -602,13 +613,14 @@ function cardCamino(Lg) {
   if (dv > 0) {
     const arriba = Lg.divs[dv - 1].flatMap(id => M.alineacion(Lg, id).xi.map(i => Lg.pl[i]).filter(x => x.pos === p.pos && !x.h)), ref = arriba.length ? arriba.reduce((a, x) => a + x.ov, 0) / arriba.length : 60, nv = M.nivel(h);
     const pos = M.tabla(Lg, dv).findIndex(x => x.id === c.id) + 1;
-    prox = `<p style="margin:12px 0 4px">Para llegar a <b class="acc">${M.DIVS[dv - 1]}</b>: que tu club ascienda (va ${pos}º, suben ${M.SUBEN}) o una oferta de un club de ${M.DIVS[dv - 1]}.</p><div class="bar"><i style="width:${Math.min(100, nv / ref * 100)}%"></i></div><p class="mut" style="font-size:13px">Tu nivel: ${dec(nv)} · el titular promedio de ${M.DIVS[dv - 1]} en tu puesto: ${dec(ref)}</p>`;
+    prox = `<p style="margin:8px 0 4px">Para llegar a <b class="acc">${M.DIVS[dv - 1]}</b>: que tu club ascienda (va ${pos}º, suben ${M.SUBEN}) o una oferta de un club de ${M.DIVS[dv - 1]}.</p><div class="bar"><i style="width:${Math.min(100, nv / ref * 100)}%"></i></div><p class="mut" style="font-size:13px">Tu nivel: ${dec(nv)} · el titular promedio de ${M.DIVS[dv - 1]} en tu puesto: ${dec(ref)}</p>`;
   } else prox = `<p style="margin:12px 0 0">Ya estás en <b class="acc">Primera</b> 🎉. Lo que sigue: que te convoquen a la <b>Selección</b> (los mejores del país en cada puesto), una oferta del <b>exterior</b> y ser <b>ídolo</b> de tu club (${h.enClub ? h.enClub.pj : 0} de ${80} partidos).</p>`;
   const sueno = S0 ? `<p style="margin:0 0 8px">🌟 Tu sueño: <b class="acc">${S0.e} ${S0.n}</b> <button class="lnk" data-act="cambiarSueno">cambiar</button></p>`
     : '';
   const elegir = !S0 || S.elegirSueno ? `<p style="margin:0 0 6px">${S0 ? 'Elegí otro sueño:' : (h.suenos || []).length ? '🌟 ¡Cumpliste tu sueño! Elegí el próximo:' : '🌟 ¿Cuál es tu sueño?'}</p><div class="opts" style="margin-bottom:10px">${Object.entries(M.SUENOS).map(([k, x]) => `<button class="sm ${h.sueno === k ? 'sel' : ''}" data-sue="${k}">${x.e} ${x.n}</button>`).join('')}</div>` : '';
   return `<div class="card"><h3>🪜 Tu camino a la cima</h3>${sueno}${elegir}
-   <div style="display:grid;gap:6px">${ESCALERA.map(([n, e]) => { const st = estado(n); return `<div class="row" style="flex-wrap:nowrap;gap:10px;padding:8px 12px;border-radius:12px;background:#0a2219;border:1px solid ${st === 'yo' ? 'var(--acc)' : st === 'ok' ? '#6fdc95' : 'var(--ln)'};${st === 'no' ? 'opacity:.55' : ''}${st === 'yo' ? 'background:#2a2a10' : ''}"><span>${st === 'ok' ? '✅' : st === 'yo' ? '➡️' : e}</span><b style="${st === 'ok' ? 'color:#6fdc95' : ''}">${n}</b><span class="mut" style="margin-left:auto;font-size:13px;text-align:right">${sub(n, st)}</span></div>` }).join('')}</div>${prox}</div>`;
+   <div class="esc">${ESCALERA.slice().reverse().map(([n, e]) => { const st = estado(n); return `<div class="${st}" title="${esc(sub(n, st))}"><span>${st === 'ok' ? '✅' : e}</span>${n}</div>` }).join('')}</div>
+   <p class="mut" style="font-size:13px;margin:4px 0 0">➡️ Estás en <b class="acc">${M.DIVS[dv]}</b> · ${h.est.pj} PJ · ${h.est.g} goles</p>${prox}</div>`;
 }
 function cardFama(Lg) {
   const h = yo(); if (!h) return ''; const f = h.fama || 0, i = M.famaNivel(f), sig = M.FAMA_NIV[i + 1];
@@ -619,7 +631,7 @@ function cardFama(Lg) {
     <div style="background:#0a2219;border-radius:12px;padding:10px 4px"><b style="display:block;font-size:22px;color:var(--acc)">#${rank}</b>del país</div></div>
    ${sig ? `<p style="margin:12px 0 4px">Próximo nivel: <b class="acc">${sig[1]}</b> (${sig[0].toLocaleString('es-AR')})</p><div class="bar"><i style="width:${Math.min(100, (f - M.FAMA_NIV[i][0]) / (sig[0] - M.FAMA_NIV[i][0]) * 100)}%"></i></div>` : ''}
    <p class="mut" style="font-size:13px">Sumás jugando, con goles, asistencias, siendo figura y ganando clásicos (en Primera vale 4 veces más). Si no jugás, bajás un poco.</p>
-   <h3 style="margin-top:14px">🤝 Tus sponsors</h3>${M.SPONSORS.map(sp => { const ok = f >= sp.min; return `<div class="row" style="flex-wrap:nowrap;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln)"><span style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:${ok ? sp.col : '#1a1a1a'};color:${ok ? '#0b2a1f' : '#fff'};flex:none">${ok ? sp.lg : '🔒'}</span><div style="min-width:0"><b>${esc(sp.n)}</b><br><span class="mut" style="font-size:13px">${ok ? `$ ${sp.p.toLocaleString('es-AR')} por fecha${sp.jugar ? ' · cuando jugás' : ''}` : `Se desbloquea con ${sp.min.toLocaleString('es-AR')} seguidores`}</span></div>${ok ? '<span class="chip y" style="margin-left:auto">Activo</span>' : ''}</div>` }).join('')}
+   <details class="mas" style="margin-top:8px"><summary>🤝 Tus sponsors</summary>${M.SPONSORS.map(sp => { const ok = f >= sp.min; return `<div class="row" style="flex-wrap:nowrap;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln)"><span style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:${ok ? sp.col : '#1a1a1a'};color:${ok ? '#0b2a1f' : '#fff'};flex:none">${ok ? sp.lg : '🔒'}</span><div style="min-width:0"><b>${esc(sp.n)}</b><br><span class="mut" style="font-size:13px">${ok ? `$ ${sp.p.toLocaleString('es-AR')} por fecha${sp.jugar ? ' · cuando jugás' : ''}` : `Se desbloquea con ${sp.min.toLocaleString('es-AR')} seguidores`}</span></div>${ok ? '<span class="chip y" style="margin-left:auto">Activo</span>' : ''}</div>` }).join('')}</details>
    ${h.est.fig >= 3 && i >= 1 ? `<p style="margin-top:12px">🎶 <i>"¡Olé, olé, olé, ${esc(h.nombre.split(' ')[0])}, ${esc(h.nombre.split(' ')[0])}!"</i> <span class="mut">canta tu hinchada.</span></p>` : ''}</div>`;
 }
 const ICON_HITO = { debut: '👟', gol1: '🎉', hat: '🎩', goles: '⚽', primera: '⭐', asc: '⬆️', camp: '🏆', selec: '🌎', exterior: '✈️', firma: '✍️', idolo: '🏟️', sueno: '🌟', fama: '📱', botin: '👟' };
@@ -692,14 +704,14 @@ function bannerGala(Lg) { const ev = M.evento(Lg.f + 1); return ev && !Lg.medio 
 function cardPrensa(Lg) {
   const h = yo(); if (!h || !h.prensa || h.prensa.k !== Lg.f || Lg.medio || enVivo(Lg)) return '';
   return `<div class="card" style="border-color:var(--acc)"><h3>🎙️ Te espera la prensa</h3><p style="font-size:17px"><b>"${esc(h.prensa.q)}"</b></p>
-   <div style="display:grid;gap:8px">${Object.entries(M.PRENSA_OP).map(([k, o]) => `<button data-act="prensa" data-op="${k}" style="text-align:left">${o.n} <span class="mut" style="float:right">+${o.f} seguidores</span></button>`).join('')}</div>
+   <div style="display:grid;gap:8px">${Object.entries(M.PRENSA_OP).map(([k, o]) => `<button class="sm" data-act="prensa" data-op="${k}" style="text-align:left">${o.n} <span class="mut" style="float:right">+${o.f} seguidores</span></button>`).join('')}</div>
    <p class="mut" style="font-size:13px;margin-top:8px">Tu respuesta sale en el diario de la liga. Lo picante suma más, pero si perdés el próximo partido te lo recuerdan.</p></div>`;
 }
 // Diario de la liga
 function cardDiario(Lg) {
   const d = (Lg.diario || []).filter(x => x.temp === Lg.temp).slice(-14).reverse(); if (!d.length) return '';
   const k = d[0].k;
-  return `<div class="card" style="margin-top:16px"><h3>📰 Diario de la liga · Fecha ${k}</h3>${d.map(x => `<div style="border-left:4px solid var(--acc);padding:6px 10px;margin:8px 0;background:#0a2219;border-radius:0 10px 10px 0"><div style="font-family:'Barlow Condensed';font-weight:700;font-size:20px">${esc(x.t)}</div><span class="mut" style="font-size:14px">${esc(x.sub)}${x.k !== k ? ` · fecha ${x.k}` : ''}</span></div>`).join('')}</div>`;
+  return `<div class="card" style="margin-top:12px"><h3>📰 Diario de la liga · Fecha ${k}</h3>${verMas(d.map(x => `<div style="border-left:4px solid var(--acc);padding:5px 10px;margin:6px 0;background:#0a2219;border-radius:0 10px 10px 0"><div style="font-family:'Barlow Condensed';font-weight:700;font-size:18px">${esc(x.t)}</div><span class="mut" style="font-size:14px">${esc(x.sub)}${x.k !== k ? ` · fecha ${x.k}` : ''}</span></div>`), 3, 'Más titulares')}</div>`;
 }
 // Misiones del día
 function cardMisiones(Lg) {
@@ -709,6 +721,7 @@ function cardMisiones(Lg) {
    <p class="mut" style="font-size:13px;margin-top:6px">Se cobran después del partido.${ult ? ` Fecha ${ult.k}: cumpliste ${ult.lista.filter(x => x.ok).length} de 3.` : ''}</p></div>`;
 }
 // Prode
+function prodeRes(Lg, uid) { const k = Lg.f + 1, ok = Lg.prode && Lg.prode.k === k && Lg.prode.por[uid]; return Lg.medio ? 'Cerrado: se está jugando la fecha' : ok ? '✅ Ya lo guardaste · gratis' : '⚠️ Todavía no lo llenaste · gratis, $ ' + M.PRODE_PREMIO + ' por acierto' }
 function cardProde(Lg, dv, uid) {
   const k = Lg.f + 1, pts = M.partidosDe(Lg, dv, k); if (!pts.length) return '';
   const guardado = Lg.prode && Lg.prode.k === k && Lg.prode.por[uid] ? Lg.prode.por[uid].pr : {}; if (!S.prode || S.prode.k !== k) S.prode = { k, pr: { ...guardado } };
@@ -739,7 +752,7 @@ const MEDALLAS = [
 ];
 function cardMedallas() {
   const h = yo(); if (!h) return ''; const ok = MEDALLAS.filter(m => m[2](h)).length;
-  return `<div class="card"><h3>🎖️ Tus medallas <span class="mut" style="font-size:15px">${ok} de ${MEDALLAS.length}</span></h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center">${MEDALLAS.map(([e, n, f]) => `<div style="background:#0a2219;border-radius:12px;padding:8px 2px;font-size:12px;${f(h) ? '' : 'opacity:.35;filter:grayscale(1)'}"><span style="font-size:26px;display:block">${e}</span>${n}</div>`).join('')}</div></div>`;
+  return `<div class="card"><h3>🎖️ Tus medallas <span class="mut" style="font-size:15px">${ok} de ${MEDALLAS.length}</span></h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center">${MEDALLAS.map(([e, n, f]) => `<div style="background:#0a2219;border-radius:10px;padding:5px 2px;font-size:11px;line-height:1.2;${f(h) ? '' : 'opacity:.35;filter:grayscale(1)'}"><span style="font-size:20px;display:block">${e}</span>${n}</div>`).join('')}</div></div>`;
 }
 // Salón de la Fama (en la pestaña Liga, junto al ranking)
 async function traerSalon() { if (ONLINE()) { try { S.salon = await (await fetch('/api/salon')).json() } catch { S.salon = [] } } else S.salon = G.salon || []; render() }
@@ -758,7 +771,7 @@ function cardCaminoClub(Lg) {
   const c = miClubDT(); if (!c) return ''; const D = Lg.dts[st().uid] || {}, hs = D.hitos || [], campP = hs.some(x => x.k === 'camp' && /Primera/.test(x.t));
   const pos = M.tabla(Lg, c.dv).findIndex(x => x.id === c.id) + 1;
   const pasos = [['🏆', 'Campeón de Primera', campP ? 'ok' : 'no', campP ? 'logrado' : 'la meta'], ...['Primera', 'Segunda', 'Tercera', 'Cuarta'].map((n, d) => [['⭐', '2️⃣', '3️⃣', '4️⃣'][d], n, d === c.dv ? 'yo' : d > c.dv ? 'ok' : 'no', d === c.dv ? `vas ${pos}º${d > 0 ? ` · suben ${M.SUBEN}` : ''}` : d > c.dv ? 'superado' : ''])];
-  return `<div class="card"><h3>🪜 Camino del club</h3><div style="display:grid;gap:6px">${pasos.map(([e, n, st0, sub]) => `<div class="row" style="flex-wrap:nowrap;gap:10px;padding:8px 12px;border-radius:12px;background:${st0 === 'yo' ? '#2a2a10' : '#0a2219'};border:1px solid ${st0 === 'yo' ? 'var(--acc)' : st0 === 'ok' ? '#6fdc95' : 'var(--ln)'};${st0 === 'no' ? 'opacity:.55' : ''}"><span>${st0 === 'ok' ? '✅' : st0 === 'yo' ? '➡️' : e}</span><b style="${st0 === 'ok' ? 'color:#6fdc95' : ''}">${n}</b><span class="mut" style="margin-left:auto;font-size:13px">${sub}</span></div>`).join('')}</div></div>`;
+  return `<div class="card"><h3>🪜 Camino del club</h3><div class="esc" style="grid-template-columns:repeat(5,1fr)">${pasos.slice().reverse().map(([e, n, st0, sub]) => `<div class="${st0}"><span>${st0 === 'ok' ? '✅' : e}</span>${n.replace('Campeón de Primera', 'Campeón')}</div>`).join('')}</div>${(pasos.find(x => x[2] === 'yo') || [])[3] ? `<p class="mut" style="font-size:13px;margin:6px 0 0">➡️ ${M.DIVS[c.dv]}: ${pasos.find(x => x[2] === 'yo')[3]}</p>` : ''}</div>`;
 }
 function cardHinchada() {
   const c = miClubDT(); if (!c) return ''; const base = M.HINCHAS[c.dv], h = c.hinchas || base, pct = Math.round(Math.min(100, h / (base * 2) * 100));
@@ -923,10 +936,10 @@ function vistaInicio(Lg) {
   const mis = Lg.news.filter(x => x.u === h.uid).slice(0, 6), live = enVivo(Lg);
   const libre = h.libre ? `<div class="card" style="border-color:var(--ok)"><h3>🔓 Podés irte gratis</h3><p class="mut">Estuviste ${M.BANCO_MAX} fechas seguidas en el banco aunque entrenaste. Si querés, te vas a otro club de tu división sin pagar la cláusula.</p><button class="pri" data-act="irme">Irme a otro club</button></div>` : '';
   return `<div class="grid g2">
-  <div class="card"><div class="me-hero">${avatar(h.look, c.c1, c.c2, h.dorsal, 104, c.cam)}<div><h2>${esc(h.nombre)}</h2>
+  <div class="card"><div class="me-hero">${avatar(h.look, c.c1, c.c2, h.dorsal, 84, c.cam)}<div style="flex:1"><h2>${esc(h.nombre)}</h2>
    <div class="mut">${M.POSN[h.pos]} · ${clubTxt(Lg, c.id)} · ${M.DIVS[c.dv]} División</div>
    <div class="row" style="margin-top:6px"><span class="big">${dec(M.nivel(h))}</span><span class="mut">nivel${M.TX[h.it.bot] ? ` <span class="acc">+${M.TX[h.it.bot].bon} botines</span>` : ''}</span></div></div></div>
-   <div style="margin-top:12px">${atrs}</div>
+   <div style="margin-top:8px">${atrs}</div>
    <div class="atr"><span>Energía</span><div class="bar e ${h.en < 35 ? 'lo' : ''}"><i style="width:${h.en}%"></i></div><span class="v">${h.en}</span></div>
    <div class="row mut" style="margin-top:8px;font-size:15px"><span>Sueldo: <b class="acc">${fm(h.sueldo)}</b> por fecha</span><span>· Plata: <b>${fm(h.plata)}</b></span>${c.dt ? `<span>· Contrato hasta la temporada ${h.contrato ? h.contrato.hasta : Lg.temp} · cláusula ${fm(M.clausula(h))}</span>` : ''}</div></div>
   <div class="grid" style="align-content:start">
@@ -935,14 +948,14 @@ function vistaInicio(Lg) {
     ${M.esClasico(Lg, prox[0], prox[1]) ? '<p class="acc"><b>🔥 ¡Es el clásico!</b> Si ganan, premio doble.</p>' : ''}
     <p class="mut">Fecha ${k} de ${M.NFECHAS} · a las 22:00 (Argentina) · faltan <b data-cd>${dur(horaFecha(nx) - Date.now())}</b></p>
     ${(() => { const par = M.copaToca(Lg) && M.copaPares(Lg).find(x => x.includes(c.id)); return par ? `<p>🏆 <b>Copa hoy a las 19:00</b> (${M.COPA_RONDAS[Lg.copa.ronda]}): ${clubTxt(Lg, par[0])} <span class="mut">vs</span> ${clubTxt(Lg, par[1])}</p>` : '' })()}<p>${estadoTitular(Lg, h)}</p>` : '<p class="mut">Se está armando la nueva temporada.</p>'}</div>
-  </div></div>
-  ${ofs || libre ? `<div class="grid g2" style="margin-top:16px">${ofs}${libre}</div>` : ''}
-  <div class="grid g2" style="margin-top:16px">${cardEspecialidades(h)}${cardObjetivos(Lg, h)}</div>
-  <div class="grid g2" style="margin-top:16px">
+  </div></div>${medioInicio(Lg)}
+  ${ofs || libre ? `<div class="grid g2" style="margin-top:12px">${ofs}${libre}</div>` : ''}
+  <div class="grid g2" style="margin-top:12px">${M.espLibres(h) > 0 ? cardEspecialidades(h) : pleg('esp', cardEspecialidades(h), 'Se desbloquean subiendo de nivel')}${pleg('obj', cardObjetivos(Lg, h), objRes(Lg, h))}</div>
+  <div class="grid g2" style="margin-top:12px">
    <div class="card"><h3>Última fecha</h3>${u && ult ? `<p>${clubTxt(Lg, ult.h)} <b>${live ? '–' : ult.gh} - ${live ? '–' : ult.ga}</b> ${clubTxt(Lg, ult.a)}</p>
     ${live ? '<p><button class="pri" data-go="vivo">Ver en vivo</button></p>' : `<p class="mut">${u.jugo ? `Jugaste: calificación <b class="acc">${dec(ult.rat[p.id] || 0)}</b>${ult.fig === p.id ? ' · ⭐ figura' : ''}` : 'No jugaste.'}</p>
     <p class="mut">Cobraste ${fm(u.sueldo)}${u.premio ? ` + ${fm(u.premio)} de premios (${u.det.join(', ')})` : ''}${u.gastos ? ` · pagaste ${fm(u.gastos)} de gastos` : ''}.</p><button class="sm" data-go="vivo">Ver el partido</button>`}` : '<p class="mut">Todavía no jugaste ningún partido.</p>'}</div>
-   <div class="card"><h3>Novedades</h3>${mis.length ? `<ul class="news">${mis.map(x => `<li>${esc(conPesos(x.t))}${/^(Fecha \d+:|🏆 Copa|🔥 CLÁSICO)/u.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`).join('')}</ul>` : '<p class="mut">Nada por ahora.</p>'}</div>
+   <div class="card"><h3>Novedades</h3>${mis.length ? `<ul class="news">${verMas(mis.map(x => `<li>${esc(conPesos(x.t))}${/^(Fecha \d+:|🏆 Copa|🔥 CLÁSICO)/u.test(x.t) ? '' : ` <span class="mut">(fecha ${x.n})</span>`}</li>`), 3)}</ul>` : '<p class="mut">Nada por ahora.</p>'}</div>
   </div>`;
 }
 
@@ -959,6 +972,7 @@ function cardEspecialidades(h) {
    ${todas.map(([id, n, , d]) => `<div class="it"><div><b>${n}</b><br><span class="mut" style="font-size:15px">${d}</span></div><div>${tiene.includes(id) ? '<span class="chip y">La tenés</span>' : lib > 0 ? `<button class="sm pri" data-act="especialidad" data-id="${id}">Elegir</button>` : '<span class="mut">🔒</span>'}</div></div>`).join('')}
    <p class="mut" style="font-size:14px;margin-top:8px">${lib > 0 ? '¡Desbloqueaste una especialidad! Elegí una.' : prox ? `Se desbloquean a nivel ${M.ESP_NIVEL.join(' y ')}. Te falta llegar a ${prox}.` : 'Ya tenés las dos.'}</p></div>`;
 }
+function objRes(Lg, h) { const o = h.obj; return o && o.temp === Lg.temp && o.lista.length ? `${o.lista.filter(x => x.ok).length} de ${o.lista.length} cumplidos · ${fm(o.premio)} cada uno` : 'Empiezan la próxima temporada' }
 function cardObjetivos(Lg, h) {
   const o = h.obj; if (!o || o.temp !== Lg.temp || !o.lista.length) return `<div class="card"><h3>🎯 Objetivos de la temporada</h3><p class="mut">El club te va a poner objetivos al empezar la próxima temporada.</p></div>`;
   return `<div class="card"><h3>🎯 Objetivos de la temporada</h3><p class="mut" style="font-size:15px">Te los puso el club. Por cada uno que cumplas cobrás <b class="acc">${fm(o.premio)}</b>.</p>
@@ -1129,13 +1143,13 @@ function vistaLiga(Lg0) {
    ${modo === 'liga' ? `<div class="opts">${M.DIVS.map((n, i) => `<button class="${dv === i ? 'sel' : ''}" data-dv="${i}">${n}</button>`).join('')}</div>` : ''}</div>`;
   if (modo === 'copa') return cab + vistaCopa(Lg, mio ? miC : -1);
   return `${cab}
-  <div class="grid g2"><div class="card"><h3>${M.DIVS[dv]} División · Temporada ${Lg.temp}</h3><div class="scroll"><table>
+  <div class="grid g2"><div class="card"><h3>${M.DIVS[dv]} División · Temporada ${Lg.temp}</h3><div class="scroll"><table class="tl">
    <tr><th>#</th><th>Club</th><th class="n">PJ</th><th class="n">G</th><th class="n">E</th><th class="n">P</th><th class="n">DG</th><th class="n">Pts</th></tr>
    ${tb.map((x, i) => `<tr class="${x.id === miC && mio ? 'me' : ''} ${i < M.SUBEN && dv > 0 ? 'zp' : ''} ${i >= M.NCLUB - M.SUBEN && dv < M.DIVS.length - 1 ? 'zr' : ''}"><td>${i + 1}</td><td>${clubTxt(Lg, x.id)}${Lg.clubs[x.id].dt ? ' <span class="mut" style="font-size:13px">📋</span>' : ''}${M.humanosEn(Lg, x.id) ? ` <span class="mut" style="font-size:13px">👤${M.humanosEn(Lg, x.id)}</span>` : ''}</td><td class="n">${x.pj}</td><td class="n">${x.g}</td><td class="n">${x.e}</td><td class="n">${x.p}</td><td class="n">${x.gf - x.gc}</td><td class="n"><b>${x.pts}</b></td></tr>`).join('')}
    </table></div><p class="mut" style="font-size:14px;margin-top:8px">${dv > 0 ? `Verde: suben ${M.SUBEN}. ` : ''}${dv < M.DIVS.length - 1 ? `Rojo: bajan ${M.SUBEN}. ` : ''}📋 = tiene DT · 👤 = personas en el plantel.</p></div>
   <div class="grid" style="align-content:start">
-   ${ult.length ? `<div class="card"><h3>Resultados · fecha ${Lg.ult.k}</h3><table>${ult.map(m => `<tr><td class="w">${clubTxt(Lg, m.h)}</td><td class="n"><b>${m.gh} - ${m.ga}</b></td><td class="w">${clubTxt(Lg, m.a)}</td></tr>`).join('')}</table></div>` : ''}
-   ${prox.length ? `<div class="card"><h3>Próxima fecha (${Lg.f + 1} de ${M.NFECHAS})</h3><table>${prox.map(([a, b]) => `<tr><td class="w">${clubTxt(Lg, a)}</td><td class="mut">${M.esClasico(Lg, a, b) ? '🔥' : 'vs'}</td><td class="w">${clubTxt(Lg, b)}</td></tr>`).join('')}</table>${prox.some(([a, b]) => M.esClasico(Lg, a, b)) ? '<p class="mut" style="font-size:14px;margin-top:6px">🔥 = clásico (premio doble para el que gana).</p>' : ''}</div>` : ''}
+   ${ult.length ? `<div class="card"><h3>Resultados · fecha ${Lg.ult.k}</h3><table class="res">${ult.map(m => `<tr><td class="w">${clubTxt(Lg, m.h)}</td><td class="n"><b>${m.gh} - ${m.ga}</b></td><td class="w">${clubTxt(Lg, m.a)}</td></tr>`).join('')}</table></div>` : ''}
+   ${prox.length ? `<div class="card"><h3>Próxima fecha (${Lg.f + 1} de ${M.NFECHAS})</h3><table class="res">${prox.map(([a, b]) => `<tr><td class="w">${clubTxt(Lg, a)}</td><td class="mut">${M.esClasico(Lg, a, b) ? '🔥' : 'vs'}</td><td class="w">${clubTxt(Lg, b)}</td></tr>`).join('')}</table>${prox.some(([a, b]) => M.esClasico(Lg, a, b)) ? '<p class="mut" style="font-size:14px;margin-top:6px">🔥 = clásico (premio doble para el que gana).</p>' : ''}</div>` : ''}
    ${cardIdeal(Lg, dv)}
    <div class="card"><h3>Goleadores</h3>${gol.length ? `<table>${gol.map(p => `<tr><td>${esc(p.n)}${p.h ? ' 👤' : ''}</td><td class="mut">${esc(Lg.clubs[p.c].sh)}</td><td class="n"><b>${p.g}</b></td></tr>`).join('')}</table>` : '<p class="mut">Todavía no hay goles.</p>'}</div>
   </div></div>${cardDiario(Lg)}${cardRanking(Lg)}${cardSalon()}`;
@@ -1195,16 +1209,16 @@ function cardSeleccion(Lg, h) {
    ${u ? `<h3 style="margin-top:12px">Copa de Selecciones · temporada ${u.temp}</h3><p>🏆 Campeón: <b>${nom(u.campeon)}</b>${u.clasif ? '' : ` · ${M.PX[Lg.co].n} no clasificó`}</p><table>${u.log.map(x => `<tr><td class="mut">${x.fase}</td><td>${nom(x.a)}</td><td class="n"><b>${x.ga} - ${x.gb}</b>${x.pen ? ' <span class="mut">(pen.)</span>' : ''}</td><td>${nom(x.b)}</td></tr>`).join('')}</table>` : ''}</div>`;
 }
 function vistaCarrera(Lg) {
-  const cima = `<div class="grid g2" style="margin-bottom:16px">${cardFama(Lg)}${cardHistoria(Lg)}${cardMedallas()}${cardLook(Lg)}<div class="card"><h3>🔗 Tu perfil</h3><p class="mut">Un link con tu jugador, tus números, tus medallas y tu historia, para mandar por WhatsApp.</p><div class="row"><button class="pri" data-act="compartirPerfil">Compartir mi perfil</button><button data-act="verPerfil" data-pid="${yo() ? yo().pid : ''}">Verlo</button></div></div></div>`;
+  const cima = `<div class="grid g2" style="margin-bottom:12px">${cardFama(Lg)}${cardHistoria(Lg)}${cardMedallas()}${pleg('look', cardLook(Lg), 'Cambiá el peinado, la barba y los detalles')}<div class="card"><h3>🔗 Tu perfil</h3><p class="mut">Un link con tu jugador, tus números, tus medallas y tu historia, para mandar por WhatsApp.</p><div class="row"><button class="pri" data-act="compartirPerfil">Compartir mi perfil</button><button data-act="verPerfil" data-pid="${yo() ? yo().pid : ''}">Verlo</button></div></div></div>`;
   const h = yo(), e = h.est, pr = M.prestigio(h);
   const gente = Object.values(Lg.hum).map(x => ({ x, nv: M.nivel(x), pr: M.prestigio(x) })).sort((a, b) => b.nv - a.nv).slice(0, 20);
   return cima + `<div class="grid g2"><div class="card"><h3>Esta temporada</h3>
-   <div class="grid g3" style="gap:10px"><div><div class="big">${e.pj}</div><span class="mut">partidos</span></div><div><div class="big">${e.g}</div><span class="mut">goles</span></div><div><div class="big">${e.as}</div><span class="mut">asistencias</span></div><div><div class="big">${e.pj ? dec(e.cal / e.pj) : '–'}</div><span class="mut">promedio</span></div><div><div class="big">${e.fig}</div><span class="mut">veces figura</span></div><div><div class="big">${h.tit}</div><span class="mut">títulos</span></div></div></div>
+   <div class="mini3"><div><b>${e.pj}</b><span>partidos</span></div><div><b>${e.g}</b><span>goles</span></div><div><b>${e.as}</b><span>asistencias</span></div><div><b>${e.pj ? dec(e.cal / e.pj) : '–'}</b><span>promedio</span></div><div><b>${e.fig}</b><span>veces figura</span></div><div><b>${h.tit}</b><span>títulos</span></div></div></div>
   <div class="card"><h3>Prestigio: <span class="acc">${pr}</span></h3><p style="font-size:30px;margin:0">${h.it.pre.map(id => M.TX[id].e).join(' ') || '<span class="mut" style="font-size:16px">Todavía no te compraste nada. Mirá la tienda.</span>'}</p>
    <p class="mut" style="font-size:15px;margin-top:8px">Cada título suma 15 de prestigio y cada premio, 10.</p>
    ${(h.premios || []).length ? `<h3 style="margin-top:12px">🏅 Premios</h3><ul class="news">${h.premios.slice().reverse().map(x => `<li>${esc(x.t)} de ${M.DIVS[x.d]} <span class="mut">(temp. ${x.temp})</span></li>`).join('')}</ul>` : ''}</div></div>
   ${cardSeleccion(Lg, h)}
-  <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Tu historia</h3><ul class="news">${h.hist.slice().reverse().map(x => `<li>${esc(conPesos(x.t))} <span class="mut">(temp. ${x.temp})</span></li>`).join('')}</ul></div>
+  <div class="grid g2" style="margin-top:12px">${pleg('hist', `<div class="card"><h3>📜 Tu historia completa</h3><ul class="news">${h.hist.slice().reverse().map(x => `<li>${esc(conPesos(x.t))} <span class="mut">(temp. ${x.temp})</span></li>`).join('')}</ul></div>`, 'Todo lo que te pasó, temporada por temporada')}
   <div class="card"><h3>Personas en ${M.PX[Lg.co].f} ${M.PX[Lg.co].n}</h3><div class="scroll"><table><tr><th>Jugador</th><th>Club</th><th class="n">Nivel</th><th class="n">Prestigio</th></tr>
    ${gente.map(({ x, nv, pr }) => `<tr class="${x.uid === h.uid ? 'me' : ''}"><td>${esc(x.nombre)}${x.bot ? ' <span class="mut">(prueba)</span>' : ''}</td><td>${esc(Lg.clubs[Lg.pl[x.pid].c].sh)}</td><td class="n">${dec(nv)}</td><td class="n">${pr}</td></tr>`).join('')}</table></div></div></div>`;
 }
@@ -1245,7 +1259,7 @@ function vistaDTClub(Lg) {
   if (D.rol === 'ay' && !c) return `<div class="card"><div class="me-hero">${avatar(D.look, '#ffd23f', '#0b2a1f', 0, 90, 0, true)}<div><h2>${esc(D.nombre)}</h2><span class="mut">Ayudante de campo sin club. Para volver a un cuerpo técnico, pedile a un DT que te mande un link de invitación.</span></div></div></div>`;
   if (D.rol === 'ay') {
     const due = Lg.dts[c.dt], f = c.fin;
-    return `<div class="card" style="margin-bottom:16px"><div class="row">${escudo(c, 64)}<div><h2>${esc(c.n)}</h2><div class="mut">${M.DIVS[c.dv]} División · DT: ${esc(due.nombre)} · Sos ayudante de campo</div></div></div>
+    return `<div class="card" style="margin-bottom:12px"><div class="row">${escudo(c, 56)}<div><h2>${esc(c.n)}</h2><div class="mut">${M.DIVS[c.dv]} División · DT: ${esc(due.nombre)} · Sos ayudante de campo</div></div></div>
      <p class="mut" style="margin-top:10px">Podés elegir la formación, los titulares y la táctica (en “Equipo”) y manejar el mercado de pases. Comprar o dejar el club, cambiarle el nombre y hacer obras lo hace el DT.</p></div>
     <div class="grid g2"><div class="card"><h3>💰 Caja del club</h3><div class="big ${c.caja < 0 ? 'badc' : ''}">${fm(c.caja)}</div><p class="mut" style="margin-top:8px">Sueldos del plantel: ${fm(M.planilla(Lg, c))} por fecha.${f ? ` Última fecha: el club ${f.ing.sponsor + f.ing.entradas + f.ing.premios + (f.ing.personas || 0) - f.gas.sueldos >= 0 ? 'ganó' : 'perdió'} ${fm(Math.abs(f.ing.sponsor + f.ing.entradas + f.ing.premios + (f.ing.personas || 0) - f.gas.sueldos))}.` : ''}</p></div>
     <div class="card"><h3>🏗️ Obras</h3>${Object.entries(M.OBRAS).map(([k, O]) => `<p>${O.n}: <b>nivel ${c.ob[k] || 0}/3</b></p>`).join('')}</div></div>
@@ -1258,17 +1272,17 @@ function vistaDTClub(Lg) {
   const prev = { ...c, n: ed.n, sh: ed.sh, c1: ed.c1, c2: ed.c2, cam: ed.cam, esc: ed.esc };
   const prem = { cam: M.CAM_PREM, f: M.FORMA_PREM, s: M.SIM_PREM, d: 99 }, premSel = ed.cam >= M.CAM_PREM || ed.esc.f >= M.FORMA_PREM || ed.esc.s >= M.SIM_PREM, gratis = (c.edLibre && !premSel) || c.edPago > 0;
   const btns = (k, arr, cur) => `<div class="opts">${arr.map((n, i) => `<button class="sm ${cur === i ? 'sel' : ''}" data-ed="${k}" data-v="${i}">${n}${i >= prem[k] ? ' ⭐' : ''}</button>`).join('')}</div>`;
-  return `<div class="card" style="margin-bottom:16px"><div class="row">${escudo(c, 64)}<div><h2>${esc(c.n)}</h2><div class="mut">${M.DIVS[c.dv]} División · ${pos}.º en la tabla · DT: ${esc(D.nombre)} · ${plural(al.xi.filter(i => Lg.pl[i].h).length, 'persona titular', 'personas titulares')}</div></div></div></div>
+  return `<div class="card" style="margin-bottom:12px"><div class="row">${escudo(c, 56)}<div><h2>${esc(c.n)}</h2><div class="mut">${M.DIVS[c.dv]} División · ${pos}.º en la tabla · DT: ${esc(D.nombre)} · ${plural(al.xi.filter(i => Lg.pl[i].h).length, 'persona titular', 'personas titulares')}</div></div></div></div>
   <div class="grid g3">
    <div class="card"><h3>💰 Caja del club</h3><div class="big ${c.caja < 0 ? 'badc' : ''}">${fm(c.caja)}</div>
     ${f ? `<p class="mut" style="margin-top:8px;font-size:15px">Última fecha: entraron ${fm(ing)} (sponsor ${fm(f.ing.sponsor)}${f.ing.entradas ? `, entradas ${fm(f.ing.entradas)}` : ''}${f.ing.premios ? `, premio ${fm(f.ing.premios)}` : ''}${f.ing.personas ? `, extra por personas titulares ${fm(f.ing.personas)}` : ''}) y salieron ${fm(gas)} en sueldos.</p>` : '<p class="mut" style="margin-top:8px">Todavía no se jugó ninguna fecha con vos.</p>'}
     <p class="mut" style="font-size:15px">Sueldos del plantel: ${fm(M.planilla(Lg, c))} por fecha.</p>
     ${c.caja < 0 ? `<p class="badc">⚠️ Caja en rojo ${plural(c.rojo || 0, 'fecha', 'fechas')} seguidas. A las ${M.ROJO_MAX} perdés el club.</p>` : ''}</div>
-   <div class="card"><h3>📋 Cómo entra plata</h3><p class="mut" style="font-size:15px">Todas las fechas: sponsor. De local: entradas (más con estadio grande). Si ganás: premio. Por cada persona titular, los sponsors ponen ${fm(M.PREMIO_PERSONA[c.dv])} extra. Si salís campeón o ascendés, la caja recibe un premio grande.</p>
-    <p class="mut" style="font-size:15px">${plural(D.tit, 'título', 'títulos')} como DT.</p></div>
+   <details class="card pl" data-pl="plata"${PL.has('plata') ? ' open' : ''}><summary><h3>📋 Cómo entra plata</h3><span class="plr">Sponsor, entradas, premios · ${plural(D.tit, 'título', 'títulos')} como DT</span></summary><p class="mut" style="font-size:15px">Todas las fechas: sponsor. De local: entradas (más con estadio grande). Si ganás: premio. Por cada persona titular, los sponsors ponen ${fm(M.PREMIO_PERSONA[c.dv])} extra. Si salís campeón o ascendés, la caja recibe un premio grande.</p>
+    <p class="mut" style="font-size:15px">${plural(D.tit, 'título', 'títulos')} como DT.</p></details>
    <div class="card"><h3>🏗️ Obras</h3>${Object.entries(M.OBRAS).map(([k, O]) => { const lv = c.ob[k] || 0; return `<div class="it"><div><b>${O.n}</b> <span class="chip">nivel ${lv}/3</span><br><span class="mut" style="font-size:14px">${O.d}</span></div><div>${lv >= 3 ? '<span class="chip y">Máximo</span>' : `<button class="sm ${c.caja >= M.precioObra(c, k) ? 'pri' : ''}" data-act="obra" data-k="${k}" ${c.caja < M.precioObra(c, k) ? 'disabled' : ''}>${fm(M.precioObra(c, k))}</button>`}</div></div>` }).join('')}</div>
   </div>
-  <div class="card" style="margin-top:16px"><h3>🎨 Nombre, escudo y camiseta</h3>
+  <details class="card pl" data-pl="edit" style="margin-top:12px"${PL.has('edit') || c.edLibre ? ' open' : ''}><summary><h3>🎨 Nombre, escudo y camiseta</h3><span class="plr">Cambiale el nombre, los colores y el escudo a tu club</span></summary>
    <div class="grid g2"><div class="grid" style="gap:12px">
     <p class="${c.edLibre ? 'okc' : 'mut'}" style="margin:0">${c.edLibre ? `Tenés <b>1 edición gratis</b> (la de la compra). Después, cada cambio cuesta US$ ${M.PRECIO_EDIT_USD} e incluye los diseños premium ⭐.` : `Ya usaste la edición gratis. Cada cambio cuesta <b>US$ ${M.PRECIO_EDIT_USD}</b> e incluye los diseños premium ⭐.`}</p>
     <label>Nombre del club <span class="mut">(nada de nombres de clubes reales)</span><input id="edn" maxlength="30" value="${esc(ed.n)}"></label>
@@ -1281,10 +1295,10 @@ function vistaDTClub(Lg) {
     <div class="row"><button class="pri" data-act="${gratis ? 'guardarClub' : 'guardarClubPago'}">${c.edLibre && !premSel ? 'Guardar (gratis)' : c.edPago > 0 ? 'Guardar (edición ya pagada)' : gratis ? 'Guardar (gratis)' : `Guardar · US$ ${M.PRECIO_EDIT_USD}`}</button><button data-act="descartarClub">Descartar</button></div>
     ${!gratis ? cardPagoManual(Lg, 'edicion', c.n, c.dv) : ''}
     ${c.edLibre && premSel ? `<p class="mut" style="font-size:14px;margin:0">Elegiste un diseño premium ⭐: va con la edición de US$ ${M.PRECIO_EDIT_USD}. Si querés usar la edición gratis, elegí diseños sin estrella.</p>` : ''}
-   </div><div class="row" style="justify-content:center;align-content:center;gap:24px">${escudo(prev, 130)}${camisetaGrande(prev, 150)}<div style="width:100%;text-align:center"><b style="font-size:20px">${esc(ed.n)}</b></div></div></div></div>
-  ${vistaAyudantes(Lg, c)}
-  <div style="margin-top:16px">${vistaComprar(Lg, D, c)}</div>
-  <div class="card" style="margin-top:16px"><h3>Dejar el club</h3><p class="mut">Si lo dejás, el club vuelve a la IA y no se devuelve lo que pagaste.</p><button class="no" data-act="dejarClub">Dejar ${esc(c.n)}</button></div>`;
+   </div><div class="row" style="justify-content:center;align-content:center;gap:24px">${escudo(prev, 130)}${camisetaGrande(prev, 150)}<div style="width:100%;text-align:center"><b style="font-size:20px">${esc(ed.n)}</b></div></div></div></details>
+  <div class="grid g2" style="margin-top:12px">${pleg('ay', vistaAyudantes(Lg, c).replace(' style="margin-top:16px"', ''), 'Sumá hasta ' + M.MAX_AY + ' personas para manejar el club con vos')}
+  ${pleg('cambiar', vistaComprar(Lg, D, c), 'Comprar otro club (el actual vuelve a la IA)')}
+  ${pleg('dejar', `<div class="card"><h3>🚪 Dejar el club</h3><p class="mut">Si lo dejás, el club vuelve a la IA y no se devuelve lo que pagaste.</p><button class="no" data-act="dejarClub">Dejar ${esc(c.n)}</button></div>`, 'Si lo dejás, vuelve a la IA')}</div>`;
 }
 function vistaEquipo(Lg) {
   const c = miClubDT(); if (!c) return '<div class="card"><p class="mut">Primero tiene que haber un club en “Mi club”.</p></div>';
