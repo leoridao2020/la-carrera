@@ -15,6 +15,11 @@ Es un juego hermano de [La Comisión](https://github.com/leoridao2020/la-comisio
 
 
 ### Novedades
+- **🪜 Camino a la cima (jugador):** al crear el jugador elegís tu **sueño** (jugar en Primera, ir a la Selección, ser el goleador o ser ídolo de tu club) y en Mi jugador ves la **escalera** Cuarta → Tercera → Segunda → Primera → Exterior → Selección → Leyenda con lo que te falta. Los momentos grandes (debut, primer gol, hat-trick, goles 50/100, ascenso, campeonato, primer partido en Primera, Selección, pase al exterior, ídolo, sueño cumplido) se festejan **a pantalla completa** con imagen para compartir.
+- **⚡ Momento clave:** en el primer tiempo, a cada persona que juega le toca una jugada para decidir ella (atacando: al ángulo, cruzado o pasarla; defendiendo o atajando: otras opciones). Sale mejor cuanto más nivel tenga comparado con el rival; si no decide a tiempo, decide la máquina. También en el amistoso.
+- **📱 Fama y sponsors:** los seguidores suben jugando, con goles, asistencias, siendo figura y ganando clásicos (en Primera vale 4 veces más) y bajan un poco si no jugás. Con más fama llegan sponsors personales que pagan por fecha (plata del juego).
+- **📖 Mi historia:** la línea de tiempo de la carrera en la pestaña Carrera.
+- **🟥 Tarjetas:** la segunda amarilla es roja, el equipo queda con uno menos y el expulsado se pierde la fecha siguiente. **📊 Resumen del partido** con estadísticas y la nota de cada jugador.
 - **Aviso de gol en vivo:** al jugador le llegan sus goles y al cuerpo técnico los de su club, justo cuando pasan en la transmisión, y a todos el resultado final (con la calificación).
 - **🏆 Ranking de personas** (pestaña Liga): nivel, goles, figuras y DTs, de tu país o de toda Latinoamérica. Se arma cada 10 minutos.
 - **🤝 Invitar amigos:** cada uno tiene su link (laplantilla.net.ar/#invita-código). Cuando el amigo juega 3 partidos (o compra su club), los dos ganan un premio en plata del juego (5.000 al jugador o 20.000 a la caja del club). Máximo 10 invitaciones premiadas por persona.

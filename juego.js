@@ -349,6 +349,8 @@ function evTxt(Lg, e, m) {
   if (t === 'ama') return `🟨 Amarilla para ${P(a)} (${club}).`;
   if (t === 'roja') return `🟥 ¡Roja${b ? ' directa' : ' (doble amarilla)'} para ${P(a)} (${club})! Se va expulsado.`;
   if (t === 'les') return `🚑 ${P(a)} (${club}) se lesionó.`;
+  if (t === 'clv') return `⚡ <b>Momento clave de ${P(a)}</b> (${club}): ${(M.CLAVE_OP.ata[e[5]] || M.CLAVE_OP.arq[e[5]] || M.CLAVE_OP.def[e[5]] || { n: '' }).n.replace(/^\S+\s/, '').toLowerCase()} · ${b ? '¡salió bien!' : 'no salió'}`;
+  if (t === 'qui') return `🛡️ ¡Cruce salvador de ${P(a)} (${club})!`;
   if (t === 'cam') return `🔁 Cambio en ${club}: entra ${P(a)}${b != null ? `, sale ${P(b)}` : ''}.`;
   return '';
 }
@@ -361,6 +363,7 @@ const TABS = {
   dt: [['dtclub', 'Mi club'], ['equipo', 'Equipo'], ['mercado', 'Mercado'], ['vivo', 'Partido'], ['vest', '💬'], ['tribuna', '🌎 Tribuna'], ['liga', 'Liga'], ['dtcarrera', 'Carrera'], ['ajustes', '⚙️']]
 };
 function render() {
+  setTimeout(revisarMomento, 0);
   const app = $('#app');
   if (ONLINE() && NET && NET.login) { app.innerHTML = vistaLogin(); drawToast(); return }
   if (ONLINE() && paisesMios().some(co => !G.ligas[co])) { app.innerHTML = '<div class="wrap" style="padding-block:40px"><h1>La Plantilla</h1><p class="mut">Cargando…</p></div>'; return }
@@ -383,7 +386,7 @@ function render() {
 function buscarInvitacion(code) { if (!G) return null; for (const Lg of Object.values(G.ligas || {})) { const c = Lg.clubs.find(x => x.dt && x.inv && x.inv.code === code && x.inv.hasta >= Lg.total); if (c) return { Lg, c } } return null }
 function nuevoCrear(papel) {
   const otro = papel === 'dt' ? G && G.jug : G && G.dt, pais = M.PAISES.find(p => !otro || p.id !== otro.pais).id;
-  return { papel, pos: 'DEL', look: { piel: 1, pelo: 0, cpelo: 0, barba: 0 }, extra: {}, pais, nombre: '', uid: (papel === 'dt' ? 'dt-' : papel === 'ay' ? 'ay-' : 'yo-') + Date.now().toString(36) };
+  return { papel, pos: 'DEL', sueno: 'primera', look: { piel: 1, pelo: 0, cpelo: 0, barba: 0 }, extra: {}, pais, nombre: '', uid: (papel === 'dt' ? 'dt-' : papel === 'ay' ? 'ay-' : 'yo-') + Date.now().toString(36) };
 }
 function vistaCrear() {
   if (!S.crear) S.crear = nuevoCrear(null);
@@ -434,6 +437,7 @@ function vistaCrear() {
    <div class="card grid" style="gap:14px">
     <label>Nombre<input id="cnom" maxlength="28" placeholder="${esJug ? 'Por ejemplo: Tomás Benítez' : 'Por ejemplo: Profe Ramírez'}" value="${esc(c.nombre || '')}"></label>
     <label>País (${esJug ? 'jugás' : 'dirigís'} en la liga de ese país)<select id="cpais">${M.PAISES.filter(p => !otro || p.id !== otro.pais).map(p => `<option value="${p.id}" ${c.pais === p.id ? 'selected' : ''}>${p.f} ${p.n}</option>`).join('')}</select></label>
+    ${esJug ? `<div><div class="lab">🌟 Tu sueño</div><div class="opts">${Object.entries(M.SUENOS).map(([k, x]) => `<button class="${c.sueno === k ? 'sel' : ''}" data-csue="${k}">${x.e} ${x.n}</button>`).join('')}</div></div>` : ''}
     ${esJug ? `<div><div class="lab">Posición</div><div class="opts">${M.POS.map(p => `<button class="${c.pos === p ? 'sel' : ''}" data-cpos="${p}">${M.POSN[p]}</button>`).join('')}</div></div>
     <div><div class="lab">Repartí ${M.PUNTOS_INICIO} puntos entre tus atributos · <b class="${quedan ? 'acc' : 'okc'}">te ${quedan === 1 ? 'queda' : 'quedan'} ${quedan}</b></div>
      <div class="grid" style="gap:6px">${P.map(([k, n]) => { const v = c.extra[k] || 0; return `<div class="row" style="justify-content:space-between;gap:8px"><span>${n}</span><span class="row" style="gap:6px"><button class="sm" data-pto="${k}" data-d="-1" ${v ? '' : 'disabled'} aria-label="Sacar un punto a ${n}">−</button><b style="min-width:52px;text-align:center">${M.NIVEL_INICIAL + v}</b><button class="sm" data-pto="${k}" data-d="1" ${quedan ? '' : 'disabled'} aria-label="Sumar un punto a ${n}">+</button></span></div>` }).join('')}</div></div>
@@ -469,14 +473,15 @@ function cardAmistoso(Lg) {
 }
 function vistaAmistoso(Lg) {
   const A = S.amis; if (!A) return cardAmistoso(Lg);
-  const m = A.m, el = Date.now() - A.t0, min = Math.min(90, Math.floor(el / AM_MIN) - (el > 45 * AM_MIN ? 3 : 0)), fin = el > 96 * AM_MIN, et = !fin && min >= 45 && el < 48 * AM_MIN;
+  const m = A.m, el = (A.pausa || Date.now()) - A.t0, min = Math.min(90, Math.floor(el / AM_MIN) - (el > 45 * AM_MIN ? 3 : 0)), fin = el > 96 * AM_MIN, et = !fin && min >= 45 && el < 48 * AM_MIN;
   const ch = Lg.clubs[m.h], ca = Lg.clubs[m.a], n = i => esc(apellido(Lg.pl[i].n)) + (Lg.pl[i].h ? ' 👤' : '');
   const ev = m.ev.filter(e => e[1] !== 'les' && e[0] <= (fin ? 99 : min)), g = [0, 1].map(s => ev.filter(e => e[1] === 'gol' && e[2] === s).length);
-  const txt = e => ({ gol: () => `⚽ <b>¡Gol de ${n(e[3])}!</b>${e[4] != null ? ` <span class="mut">(asistencia de ${n(e[4])})</span>` : ''}`, ata: () => `🧤 ${n(e[4])} le ataja a ${n(e[3])}`, pal: () => `💥 ¡Palo! Remate de ${n(e[3])}`, afu: () => `↗️ Afuera, ${n(e[3])}`, ama: () => `🟨 Amarilla para ${n(e[3])}`, roja: () => `🟥 <b>¡Roja${e[4] ? ' directa' : ' (doble amarilla)'} para ${n(e[3])}!</b> Se va expulsado.` }[e[1]] || (() => ''))();
+  const txt = e => ({ gol: () => `⚽ <b>¡Gol de ${n(e[3])}!</b>${e[4] != null ? ` <span class="mut">(asistencia de ${n(e[4])})</span>` : ''}`, ata: () => `🧤 ${n(e[4])} le ataja a ${n(e[3])}`, pal: () => `💥 ¡Palo! Remate de ${n(e[3])}`, afu: () => `↗️ Afuera, ${n(e[3])}`, clv: () => `⚡ <b>Momento clave de ${n(e[3])}</b>: ${e[4] ? '¡salió bien!' : 'no salió'}`, qui: () => `🛡️ ¡Cruce salvador de ${n(e[3])}!`, ama: () => `🟨 Amarilla para ${n(e[3])}`, roja: () => `🟥 <b>¡Roja${e[4] ? ' directa' : ' (doble amarilla)'} para ${n(e[3])}!</b> Se va expulsado.` }[e[1]] || (() => ''))();
   const h = rol() === 'jug' ? yo() : null, mia = h && m.rat[h.pid];
   return `<div class="card"><h3>⚽ Amistoso de práctica</h3>
    <div class="row" style="justify-content:center;gap:14px;font-size:22px;margin:8px 0">${escudo(ch, 34)} <b>${esc(ch.sh)}</b> <b style="font-size:34px">${g[0]} - ${g[1]}</b> <b>${esc(ca.sh)}</b> ${escudo(ca, 34)}</div>
    <p class="mut" style="text-align:center">${fin ? 'Final del partido' : et ? 'Entretiempo' : `Minuto ${Math.max(1, min)}'`} · ${esc(ch.n)} vs ${esc(ca.n)}</p>
+   ${A.pausa ? claveAmistoso(Lg, A) : ''}
    <div class="chat" style="max-height:40vh">${ev.slice().reverse().map(e => `<div class="msg" style="max-width:100%"><small>${e[0]}' · ${esc((e[2] ? ca : ch).sh)}</small><span>${txt(e)}</span></div>`).join('') || '<p class="mut">Arrancó el partido…</p>'}</div>
    ${fin ? `<p style="margin-top:12px">⭐ Figura: <b>${esc(Lg.pl[m.fig].n)}</b> (${String(m.rat[m.fig]).replace('.', ',')})${mia ? ` · Tu calificación: <b>${String(mia).replace('.', ',')}</b>` : ''}</p>
     <p class="okc">Esta noche a las 22 h se juega en serio. ${rol() === 'jug' ? 'Para jugar, acordate de <b>entrenar hoy</b>.' : 'Armá tu formación en <b>Equipo</b> y, en el entretiempo, tenés 5 minutos para hacer cambios.'}</p>
@@ -506,7 +511,7 @@ function resumenPartido(Lg, m, amis) {
    <div class="card" style="margin-top:12px"><h3>👥 Cómo jugaron</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${col(0)}${col(1)}</div>
    <p class="mut" style="font-size:12px;margin-top:8px">⭐ figura · ⚽ gol · 🅰️ asistencia · 🟨 amarilla · 🟥 roja${amis ? '' : ' · 🚑 lesión'}</p></div>`;
 }
-setInterval(() => { if (S.view === 'amistoso' && S.amis && Date.now() - S.amis.t0 < 98 * AM_MIN && !document.hidden) render() }, AM_MIN);
+setInterval(() => { const A = S.amis; if (S.view !== 'amistoso' || !A || document.hidden || A.pausa) return; const c = (A.m.clave || []).find(x => !x.res); if (c && Date.now() - A.t0 >= (c.min + .5) * AM_MIN) { A.pausa = Date.now(); render(); return } if (Date.now() - A.t0 < 98 * AM_MIN) render() }, AM_MIN / 2);
 
 // Arriba de Inicio / Mi club: la imagen para compartir y, para quien recién arranca, el amistoso. Abajo: el amistoso para el resto.
 const nuevo = Lg => rol() === 'jug' ? (yo() && !yo().est.pj) : !(Lg.ult && Lg.ult.partidos && Lg.ult.partidos.some(m => { const c = miClubDT(); return c && (m.h === c.id || m.a === c.id) }));
@@ -526,7 +531,7 @@ function cardActivarAvisos() {
    ${ios ? '<p>En iPhone, primero instalá el juego: tocá <b>Compartir</b> (el cuadrado con la flecha) → <b>Agregar a inicio</b>, abrilo desde el ícono y volvé acá.</p>' : ''}
    <div class="row">${ios ? '' : '<button class="pri" data-act="avisos">Activar avisos</button>'}<button data-act="avisosNo">Ahora no</button></div></div>`;
 }
-function extrasInicio(Lg) { if (!tieneRol()) return ''; const a = cardCompartir(Lg), b = nuevo(Lg) ? cardAmistoso(Lg) : '', c = cardActivarAvisos(); return a || b || c ? `<div class="grid g2" style="margin-bottom:16px">${c}${a}${b}</div>` : '' }
+function extrasInicio(Lg) { if (!tieneRol()) return ''; const a = cardCompartir(Lg), b = nuevo(Lg) ? cardAmistoso(Lg) : '', c = cardActivarAvisos(), d = rol() === 'jug' && S.view === 'inicio' ? cardCamino(Lg) : ''; return a || b || c || d ? `<div class="grid g2" style="margin-bottom:16px">${c}${d}${a}${b}</div>` : '' }
 function cardAmistosoAbajo(Lg) { if (!tieneRol()) return ''; const a = nuevo(Lg) ? '' : cardAmistoso(Lg), b = cardInvitar(); return a || b ? `<div class="grid g2" style="margin-top:16px">${a}${b}</div>` : '' }
 // ---- Imagen para compartir en historias (Instagram, WhatsApp) ----
 function partidoMio(Lg) {
@@ -560,6 +565,107 @@ async function crearImagen(Lg) {
   const blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), file = new File([blob], 'la-plantilla.png', { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: '¿Jugador o DT? Jugá gratis en laplantilla.net.ar' }); return } catch (e) { if (e && e.name === 'AbortError') return } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'la-plantilla.png'; document.body.appendChild(a); a.click(); a.remove(); toast('Listo: se descargó la imagen para que la subas.');
+}
+
+// ===================== Camino a la cima (pantallas) =====================
+const ESCALERA = [['Leyenda', '🏆'], ['Selección', '🌎'], ['Exterior', '✈️'], ['Primera', '⭐'], ['Segunda', '2️⃣'], ['Tercera', '3️⃣'], ['Cuarta', '4️⃣']];
+const tieneHito = (h, k) => (h.hitos || []).some(x => x.k === k);
+function cardCamino(Lg) {
+  const h = yo(); if (!h) return ''; const p = Lg.pl[h.pid], c = Lg.clubs[p.c], dv = c.dv, S0 = M.SUENOS[h.sueno];
+  const estado = nombre => {
+    const d = M.DIVS.indexOf(nombre);
+    if (d >= 0) return d === dv ? 'yo' : d > dv ? 'ok' : 'no';
+    if (nombre === 'Exterior') return tieneHito(h, 'exterior') ? 'ok' : 'no';
+    if (nombre === 'Selección') return tieneHito(h, 'selec') || h.convoc ? 'ok' : 'no';
+    return tieneHito(h, 'idolo') || (h.fama || 0) >= 150000 ? 'ok' : 'no';
+  };
+  const sub = (nombre, e) => e === 'yo' ? `estás acá · ${h.est.pj} PJ · ${h.est.g} goles` : e === 'ok' ? 'logrado' : nombre === 'Leyenda' ? 'ídolo de tu club' : nombre === 'Selección' ? 'estar entre los mejores del país' : nombre === 'Exterior' ? 'firmar con un club de afuera' : '';
+  // Qué falta para el próximo escalón.
+  let prox = '';
+  if (dv > 0) {
+    const arriba = Lg.divs[dv - 1].flatMap(id => M.alineacion(Lg, id).xi.map(i => Lg.pl[i]).filter(x => x.pos === p.pos && !x.h)), ref = arriba.length ? arriba.reduce((a, x) => a + x.ov, 0) / arriba.length : 60, nv = M.nivel(h);
+    const pos = M.tabla(Lg, dv).findIndex(x => x.id === c.id) + 1;
+    prox = `<p style="margin:12px 0 4px">Para llegar a <b class="acc">${M.DIVS[dv - 1]}</b>: que tu club ascienda (va ${pos}º, suben ${M.SUBEN}) o una oferta de un club de ${M.DIVS[dv - 1]}.</p><div class="bar"><i style="width:${Math.min(100, nv / ref * 100)}%"></i></div><p class="mut" style="font-size:13px">Tu nivel: ${dec(nv)} · el titular promedio de ${M.DIVS[dv - 1]} en tu puesto: ${dec(ref)}</p>`;
+  } else prox = `<p style="margin:12px 0 0">Ya estás en <b class="acc">Primera</b> 🎉. Lo que sigue: que te convoquen a la <b>Selección</b> (los mejores del país en cada puesto), una oferta del <b>exterior</b> y ser <b>ídolo</b> de tu club (${h.enClub ? h.enClub.pj : 0} de ${80} partidos).</p>`;
+  const sueno = S0 ? `<p style="margin:0 0 8px">🌟 Tu sueño: <b class="acc">${S0.e} ${S0.n}</b> <button class="lnk" data-act="cambiarSueno">cambiar</button></p>`
+    : '';
+  const elegir = !S0 || S.elegirSueno ? `<p style="margin:0 0 6px">${S0 ? 'Elegí otro sueño:' : (h.suenos || []).length ? '🌟 ¡Cumpliste tu sueño! Elegí el próximo:' : '🌟 ¿Cuál es tu sueño?'}</p><div class="opts" style="margin-bottom:10px">${Object.entries(M.SUENOS).map(([k, x]) => `<button class="sm ${h.sueno === k ? 'sel' : ''}" data-sue="${k}">${x.e} ${x.n}</button>`).join('')}</div>` : '';
+  return `<div class="card"><h3>🪜 Tu camino a la cima</h3>${sueno}${elegir}
+   <div style="display:grid;gap:6px">${ESCALERA.map(([n, e]) => { const st = estado(n); return `<div class="row" style="flex-wrap:nowrap;gap:10px;padding:8px 12px;border-radius:12px;background:#0a2219;border:1px solid ${st === 'yo' ? 'var(--acc)' : st === 'ok' ? '#6fdc95' : 'var(--ln)'};${st === 'no' ? 'opacity:.55' : ''}${st === 'yo' ? 'background:#2a2a10' : ''}"><span>${st === 'ok' ? '✅' : st === 'yo' ? '➡️' : e}</span><b style="${st === 'ok' ? 'color:#6fdc95' : ''}">${n}</b><span class="mut" style="margin-left:auto;font-size:13px;text-align:right">${sub(n, st)}</span></div>` }).join('')}</div>${prox}</div>`;
+}
+function cardFama(Lg) {
+  const h = yo(); if (!h) return ''; const f = h.fama || 0, i = M.famaNivel(f), sig = M.FAMA_NIV[i + 1];
+  const rank = Object.values(Lg.hum).filter(x => !x.bot).sort((a, b) => (b.fama || 0) - (a.fama || 0)).findIndex(x => x.uid === h.uid) + 1;
+  return `<div class="card"><h3>📱 Tu fama</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center">
+    <div style="background:#0a2219;border-radius:12px;padding:10px 4px"><b style="display:block;font-size:22px;color:var(--acc)">${f.toLocaleString('es-AR')}</b>seguidores</div>
+    <div style="background:#0a2219;border-radius:12px;padding:10px 4px"><b style="display:block;font-size:17px;color:var(--acc)">${M.FAMA_NIV[i][1]}</b>nivel</div>
+    <div style="background:#0a2219;border-radius:12px;padding:10px 4px"><b style="display:block;font-size:22px;color:var(--acc)">#${rank}</b>del país</div></div>
+   ${sig ? `<p style="margin:12px 0 4px">Próximo nivel: <b class="acc">${sig[1]}</b> (${sig[0].toLocaleString('es-AR')})</p><div class="bar"><i style="width:${Math.min(100, (f - M.FAMA_NIV[i][0]) / (sig[0] - M.FAMA_NIV[i][0]) * 100)}%"></i></div>` : ''}
+   <p class="mut" style="font-size:13px">Sumás jugando, con goles, asistencias, siendo figura y ganando clásicos (en Primera vale 4 veces más). Si no jugás, bajás un poco.</p>
+   <h3 style="margin-top:14px">🤝 Tus sponsors</h3>${M.SPONSORS.map(sp => { const ok = f >= sp.min; return `<div class="row" style="flex-wrap:nowrap;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln)"><span style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:${ok ? sp.col : '#1a1a1a'};color:${ok ? '#0b2a1f' : '#fff'};flex:none">${ok ? sp.lg : '🔒'}</span><div style="min-width:0"><b>${esc(sp.n)}</b><br><span class="mut" style="font-size:13px">${ok ? `$ ${sp.p.toLocaleString('es-AR')} por fecha${sp.jugar ? ' · cuando jugás' : ''}` : `Se desbloquea con ${sp.min.toLocaleString('es-AR')} seguidores`}</span></div>${ok ? '<span class="chip y" style="margin-left:auto">Activo</span>' : ''}</div>` }).join('')}
+   ${h.est.fig >= 3 && i >= 1 ? `<p style="margin-top:12px">🎶 <i>"¡Olé, olé, olé, ${esc(h.nombre.split(' ')[0])}, ${esc(h.nombre.split(' ')[0])}!"</i> <span class="mut">canta tu hinchada.</span></p>` : ''}</div>`;
+}
+const ICON_HITO = { debut: '👟', gol1: '🎉', hat: '🎩', goles: '⚽', primera: '⭐', asc: '⬆️', camp: '🏆', selec: '🌎', exterior: '✈️', firma: '✍️', idolo: '🏟️', sueno: '🌟', fama: '📱', botin: '👟' };
+function cardHistoria(Lg) {
+  const h = yo(); if (!h) return '';
+  const items = (h.hitos || []).filter(x => !x.o).map(x => ({ n: x.n, temp: x.temp, t: `${ICON_HITO[x.k] || '•'} ${x.t}`, sub: x.sub })).concat((h.hist || []).map(x => ({ n: x.n, temp: x.temp, t: x.t, sub: '' }))).sort((a, b) => b.n - a.n).slice(0, 30);
+  return `<div class="card"><h3>📖 Mi historia</h3><p class="mut">${esc(h.nombre)} · ${M.POSN[h.pos]} · ${M.PX[Lg.co].f}</p>
+   ${items.length ? `<div style="position:relative;margin-left:8px;padding-left:20px;border-left:3px solid #1f5a44">${items.map(x => `<div style="position:relative;margin:0 0 14px"><span style="position:absolute;left:-29px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--acc);border:3px solid #0b2a1f"></span><b>${esc(x.t)}</b><br><span class="mut" style="font-size:13px">Temporada ${x.temp}${x.n ? ' · fecha ' + x.n : ''}${x.sub ? ' · ' + esc(x.sub) : ''}</span></div>`).join('')}</div>` : '<p class="mut">Tu historia empieza con tu debut. ¡A entrenar!</p>'}
+   <p class="mut" style="margin-top:6px">${h.est.pj} PJ · ${h.est.g} goles · ${h.est.as} asistencias · ${h.est.fig} figuras</p></div>`;
+}
+// ---- Momento clave en el partido de la liga ----
+const CLAVE_VENT = 4; // minutos de partido para decidir (unos 24 segundos)
+function cardClave(Lg, m, live) {
+  if (rol() !== 'jug') return ''; const h = yo(); if (!h) return ''; const c = (m.clave || []).find(x => x.pid === h.pid); if (!c) return '';
+  if (c.res) return (live && live < c.min) ? '' : `<div class="card" style="margin-bottom:12px;border-color:${c.res.ok ? '#6fdc95' : 'var(--ln)'}"><b>⚡ Tu momento clave (${c.min}')</b>: ${esc(c.res.txt)}${c.res.auto ? ' <span class="mut">(decidió la máquina)</span>' : ''}</div>`;
+  if (!Lg.medio || !live || live < c.min) return '';
+  const u = Lg.ult, fin = u.t + (c.min - 1 + CLAVE_VENT) * u.vel, seg = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
+  if (!seg) return `<div class="card" style="margin-bottom:12px"><b>⚡ Momento clave</b>: se te pasó el tiempo, decide la máquina en el entretiempo.</div>`;
+  return claveCaja(c, `Te quedan ${seg} segundos para decidir`, Math.min(100, seg / (CLAVE_VENT * u.vel / 1000) * 100));
+}
+function claveCaja(c, pie, pct) {
+  return `<div class="card" style="margin-bottom:12px;border:2px solid var(--acc);background:#10261c"><div style="font-size:14px;color:var(--acc);letter-spacing:2px">⚡ MOMENTO CLAVE · ${c.min}'</div><h3 style="margin:6px 0">${M.CLAVE_TXT[c.tipo]}</h3>
+   <div style="height:8px;border-radius:4px;background:#0a2219;overflow:hidden;margin:8px 0"><i style="display:block;height:100%;width:${pct}%;background:linear-gradient(90deg,#ff6b5e,#ffd23f)"></i></div><p class="mut" style="margin:0 0 10px;font-size:14px">${pie}</p>
+   <div style="display:grid;gap:8px">${Object.entries(M.CLAVE_OP[c.tipo]).map(([k, o], j) => `<button class="${j ? '' : 'pri'}" style="text-align:left;font-size:16px;padding:12px" data-clave="${k}">${o.n} <span style="float:right;opacity:.75">${o.d}</span></button>`).join('')}</div>
+   <p class="mut" style="font-size:13px;margin-top:8px">Sale mejor cuanto más alto sea tu nivel comparado con el rival.</p></div>`;
+}
+function claveAmistoso(Lg, A) { const c = (A.m.clave || []).find(x => !x.res); return c ? claveCaja(c, 'El partido está en pausa: elegí qué hacés.', 100) : '' }
+function elegirClave(op) {
+  const A = S.amis;
+  if (S.view === 'amistoso' && A && A.pausa) { const Lg = rol() === 'jug' ? LJ() : LD(), c = A.m.clave.find(x => !x.res); if (!c) return; const r = M.rng('amis', A.t0, op), res = M.resolverClave(Lg, A.m, c, op, r); M.calificar(Lg, A.m, r); A.t0 += Date.now() - A.pausa; A.pausa = null; toast(`⚡ ${res.txt}`, !res.ok); render(); return }
+  hacer({ t: 'clave', op });
+}
+// ---- Momentos a pantalla completa (debut, primer gol, ascenso, Selección…) ----
+function revisarMomento() {
+  if (!G || rol() !== 'jug' || S.momento || document.getElementById('momento')) return; const h = yo(), Lg = LJ(); if (!h || !Lg || enVivo(Lg) || Lg.medio) return;
+  let vistos = []; try { vistos = JSON.parse(localStorage.getItem('lp_mom') || '[]') } catch { }
+  const x = (h.hitos || []).filter(y => M.MOMENTOS.includes(y.k) && !vistos.includes(y.id) && y.n >= Lg.total - 3).slice(-1)[0]; if (!x) return;
+  S.momento = x; const c = Lg.clubs[Lg.pl[h.pid].c], el = document.createElement('div'); el.id = 'momento';
+  el.style.cssText = 'position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 35%,#1f6b4d,#05150f 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;overflow:hidden';
+  const conf = [...Array(40)].map((_, i) => `<i style="position:absolute;left:${(i * 37) % 100}%;top:-20px;width:10px;height:16px;border-radius:2px;background:${['#ffd23f', '#6fdc95', '#6cb8ff', '#ff6b5e', '#fff'][i % 5]};animation:caer ${2.5 + (i % 7) * .4}s linear ${(i % 9) * .25}s infinite"></i>`).join('');
+  el.innerHTML = `<style>@keyframes caer{to{transform:translateY(110vh) rotate(540deg)}}</style>${conf}<div style="position:relative;max-width:460px"><div class="mut" style="letter-spacing:3px;font-size:14px">TEMPORADA ${x.temp} · FECHA ${x.n}</div>
+   <div style="font-family:'Barlow Condensed';font-weight:700;font-size:48px;line-height:1.05;color:#ffd23f;margin:14px 0">${esc(x.t).toUpperCase()}</div><div style="margin:8px 0">${escudo(c, 110)}</div>
+   <div style="font-family:'Barlow Condensed';font-size:36px;font-weight:700">${esc(h.nombre)}</div><div class="mut" style="font-size:17px">${esc(x.sub || c.n)}</div>
+   <div class="row" style="justify-content:center;margin-top:20px"><button class="pri" data-act="momCompartir">📸 Compartir en historias</button><button data-act="momCerrar">Seguir</button></div></div>`;
+  document.body.appendChild(el);
+}
+function cerrarMomento() { const x = S.momento; if (x) { let v = []; try { v = JSON.parse(localStorage.getItem('lp_mom') || '[]') } catch { } v.push(x.id); try { localStorage.setItem('lp_mom', JSON.stringify(v.slice(-200))) } catch { } } S.momento = null; const el = document.getElementById('momento'); if (el) el.remove(); setTimeout(revisarMomento, 400) }
+async function imagenMomento() {
+  const x = S.momento, h = yo(), Lg = LJ(); if (!x || !h) return; const c = Lg.clubs[Lg.pl[h.pid].c];
+  const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(W / 2, 700, 100, W / 2, 900, 1200); gr.addColorStop(0, '#1f6b4d'); gr.addColorStop(1, '#05150f'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  ['#ffd23f', '#6fdc95', '#6cb8ff', '#ff6b5e', '#fff'].forEach((col, k) => { g.fillStyle = col; for (let i = 0; i < 14; i++) { g.save(); g.translate((i * 197 + k * 61) % W, (i * 131 + k * 97) % 700); g.rotate(i + k); g.fillRect(-8, -12, 16, 24); g.restore() } });
+  const img = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(escudo(c, 420).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')) });
+  const T = (t, y, sz, col, w = 700, f = 'Barlow Condensed') => { g.font = `${w} ${sz}px "${f}", sans-serif`; g.fillStyle = col; g.textAlign = 'center'; g.fillText(t, W / 2, y) };
+  T('LA PLANTILLA', 150, 60, '#ffd23f'); T(`TEMPORADA ${x.temp} · FECHA ${x.n}`, 260, 40, '#a8c3b5', 500, 'Barlow');
+  const pal = x.t.toUpperCase().split(' '), lineas = []; let l = ''; pal.forEach(w => { if ((l + ' ' + w).trim().length > 16) { lineas.push(l.trim()); l = w } else l += ' ' + w }); lineas.push(l.trim());
+  lineas.forEach((t, i) => T(t, 400 + i * 110, 110, '#ffd23f'));
+  const y0 = 400 + lineas.length * 110; if (img) g.drawImage(img, W / 2 - 200, y0, 400, 400);
+  T(h.nombre, y0 + 520, 96, '#f4f2e8'); T(x.sub || c.n, y0 + 590, 44, '#a8c3b5', 500, 'Barlow');
+  T('¿Jugador o DT?', 1700, 60, '#f4f2e8'); T('Jugá gratis en laplantilla.net.ar', 1775, 50, '#a8c3b5', 600, 'Barlow');
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), file = new File([blob], 'la-plantilla.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: '¿Jugador o DT? Jugá gratis en laplantilla.net.ar' }); return } catch (e) { if (e && e.name === 'AbortError') return } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'la-plantilla.png'; document.body.appendChild(a); a.click(); a.remove(); toast('Listo: se descargó la imagen.');
 }
 
 function vistaInicio(Lg) {
@@ -652,7 +758,7 @@ function vistaVivoLiga(Lg) {
   const otroRol = rol() === 'jug' ? ['dt', 'ay'].find(k => { const g = G[k]; if (!g) return false; const Lx = G.ligas[g.pais], D = Lx.dts[g.uid], c = D && D.club != null ? Lx.clubs[D.club] : null; return c && Lx.medio && Lx.ult.partidos.some(x => x.h === c.id || x.a === c.id) }) : null;
   const aviso = otroRol ? `<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><p style="margin:0 0 8px">🔁 Estás mirando como jugador. Para hacer los cambios del entretiempo pasá a tu rol de ${otroRol === 'dt' ? 'DT' : 'ayudante'}.</p><button class="pri" data-rol="${otroRol}" data-go="vivo">Pasar a ${otroRol === 'dt' ? 'DT' : 'ayudante'} y hacer cambios</button></div>`
     : rol() !== 'jug' && miClubDT() && !Lg.medio && F && !F.et && (m.h === cid || m.a === cid) ? '<p class="mut" style="margin:0 0 12px">🔁 Los cambios se hacen en el entretiempo. Ahora se está jugando el segundo tiempo.</p>' : '';
-  return `${miS === 0 || miS === 1 ? panelET(Lg, m, miS, F) : aviso}<div class="grid g2"><div class="card">
+  return `${miS === 0 || miS === 1 ? panelET(Lg, m, miS, F) : aviso}${cardClave(Lg, m, live)}<div class="grid g2"><div class="card">
    <div class="row" style="justify-content:space-between"><span class="mut">${M.esClasico(Lg, m.h, m.a) ? '<b class="acc">🔥 CLÁSICO</b> · ' : ''}Temporada ${u.temp} · Fecha ${u.k} · ${M.DIVS[m.d]} División</span>${live ? `<span class="live">${vivoTxt(Lg)}</span>` : '<span class="chip">Final</span>'}</div>
    <div class="score" style="margin:14px 0"><div>${escudo(Lg.clubs[m.h], 44)}<div><b>${esc(Lg.clubs[m.h].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(0)} de 11</span></div><div class="g">${g[0]} - ${g[1]}</div><div>${escudo(Lg.clubs[m.a], 44)}<div><b>${esc(Lg.clubs[m.a].n)}</b></div><span class="mut" style="font-size:13px">👤 ${pers(1)} de 11</span></div></div>
    ${live ? `<div class="bar"><i style="width:${Math.min(100, live / 90 * 100)}%"></i></div>` : ''}
@@ -847,9 +953,10 @@ function cardSeleccion(Lg, h) {
    ${u ? `<h3 style="margin-top:12px">Copa de Selecciones · temporada ${u.temp}</h3><p>🏆 Campeón: <b>${nom(u.campeon)}</b>${u.clasif ? '' : ` · ${M.PX[Lg.co].n} no clasificó`}</p><table>${u.log.map(x => `<tr><td class="mut">${x.fase}</td><td>${nom(x.a)}</td><td class="n"><b>${x.ga} - ${x.gb}</b>${x.pen ? ' <span class="mut">(pen.)</span>' : ''}</td><td>${nom(x.b)}</td></tr>`).join('')}</table>` : ''}</div>`;
 }
 function vistaCarrera(Lg) {
+  const cima = `<div class="grid g2" style="margin-bottom:16px">${cardFama(Lg)}${cardHistoria(Lg)}</div>`;
   const h = yo(), e = h.est, pr = M.prestigio(h);
   const gente = Object.values(Lg.hum).map(x => ({ x, nv: M.nivel(x), pr: M.prestigio(x) })).sort((a, b) => b.nv - a.nv).slice(0, 20);
-  return `<div class="grid g2"><div class="card"><h3>Esta temporada</h3>
+  return cima + `<div class="grid g2"><div class="card"><h3>Esta temporada</h3>
    <div class="grid g3" style="gap:10px"><div><div class="big">${e.pj}</div><span class="mut">partidos</span></div><div><div class="big">${e.g}</div><span class="mut">goles</span></div><div><div class="big">${e.as}</div><span class="mut">asistencias</span></div><div><div class="big">${e.pj ? dec(e.cal / e.pj) : '–'}</div><span class="mut">promedio</span></div><div><div class="big">${e.fig}</div><span class="mut">veces figura</span></div><div><div class="big">${h.tit}</div><span class="mut">títulos</span></div></div></div>
   <div class="card"><h3>Prestigio: <span class="acc">${pr}</span></h3><p style="font-size:30px;margin:0">${h.it.pre.map(id => M.TX[id].e).join(' ') || '<span class="mut" style="font-size:16px">Todavía no te compraste nada. Mirá la tienda.</span>'}</p>
    <p class="mut" style="font-size:15px;margin-top:8px">Cada título suma 15 de prestigio y cada premio, 10.</p>
@@ -1071,7 +1178,7 @@ function adelantar(n) {
 }
 function leerCrear() { const n = $('#cnom'), p = $('#cpais'), d = $('#cdor'); if (n) S.crear.nombre = n.value; if (p) S.crear.pais = p.value; if (d) S.crear.dorsal = Math.max(1, Math.min(99, +d.value || 1)) }
 async function crearOnline(c) {
-  const datos = c.papel === 'jug' ? { nombre: c.nombre, pos: c.pos, extra: c.extra, look: c.look, club: c.club } : c.papel === 'ay' ? { code: c.code, nombre: c.nombre, look: c.look } : { nombre: c.nombre, look: c.look };
+  const datos = c.papel === 'jug' ? { nombre: c.nombre, pos: c.pos, extra: c.extra, look: c.look, club: c.club, sueno: c.sueno } : c.papel === 'ay' ? { code: c.code, nombre: c.nombre, look: c.look } : { nombre: c.nombre, look: c.look };
   const r = await api('/api/crear', { papel: c.papel, pais: c.pais, datos }); if (r.err) return toast(r.err, 1);
   NET.roles[c.papel] = c.pais; G[c.papel] = { uid: NET.uid, pais: c.pais }; G.rol = c.papel; await bajarLiga(c.pais, true);
   S.view = c.papel === 'jug' ? 'inicio' : 'dtclub'; S.crear = null; if (c.papel === 'ay') try { history.replaceState(null, '', location.pathname) } catch { }
@@ -1084,7 +1191,7 @@ function crear() {
   const otro = c.papel === 'dt' ? G.jug : c.papel === 'jug' ? G.dt : null; if (otro && otro.pais === c.pais) { toast('Tenés que elegir otro país.', 1); return }
   const uid = c.uid || (({ dt: 'dt-', ay: 'ay-' }[c.papel] || 'yo-') + Date.now().toString(36)), Lg = G.ligas[c.pais];
   if (c.papel === 'jug') {
-    const r = M.crearJugador(Lg, uid, { nombre: c.nombre, pos: c.pos, extra: c.extra, look: c.look, club: c.club });
+    const r = M.crearJugador(Lg, uid, { nombre: c.nombre, pos: c.pos, extra: c.extra, look: c.look, club: c.club, sueno: c.sueno });
     if (r.err) { toast(r.err, 1); return }
     G.jug = { uid, pais: c.pais }; G.rol = 'jug'; S.view = 'inicio'; toast(`¡Firmaste con ${Lg.clubs[r.club].n}! Tu primera fecha es a las 22:00. Acordate de entrenar todos los días.`);
   } else if (c.papel === 'ay') {
@@ -1133,6 +1240,9 @@ document.addEventListener('click', ev => {
   if (b.dataset.go) { S.view = b.dataset.go; S.ligaCo = null; S.ligaDv = null; S.xiSel = null; S.edit = null; render(); window.scrollTo(0, 0); return }
   if (b.dataset.papel && !b.dataset.act) { S.crear = nuevoCrear(b.dataset.papel); render(); return }
   if (b.dataset.cpos) { leerCrear(); S.crear.pos = b.dataset.cpos; render(); return }
+  if (b.dataset.csue) { leerCrear(); S.crear.sueno = b.dataset.csue; render(); return }
+  if (b.dataset.sue) { S.elegirSueno = false; hacer({ t: 'sueno', s: b.dataset.sue }); return }
+  if (b.dataset.clave) { elegirClave(b.dataset.clave); return }
   if (b.dataset.pto) { leerCrear(); const k = b.dataset.pto, e = S.crear.extra, tot = Object.values(e).reduce((x, y) => x + y, 0), d = +b.dataset.d; if (d > 0 && tot >= M.PUNTOS_INICIO) return; e[k] = Math.max(0, (e[k] || 0) + d); render(); return }
   if (b.dataset.look) { leerCrear(); S.crear.look[b.dataset.look] = +b.dataset.v; render(); return }
   if (b.dataset.dv) { S.ligaDv = +b.dataset.dv; render(); return }
@@ -1156,13 +1266,16 @@ document.addEventListener('click', ev => {
   if (a === 'copiarCodigo') { (navigator.clipboard ? navigator.clipboard.writeText(NET.uid) : Promise.reject()).then(() => toast('Código copiado.'), () => toast('Tu código: ' + NET.uid)); return }
   if (a === 'manual') { const v = id => (document.getElementById(id) || {}).value || ''; const q = { codigo: v('mcod').trim(), tipo: v('mtipo'), club: v('mclub').trim(), nota: v('mnota').trim() }; if (!q.codigo) return toast('Poné el código de la cuenta.', 1); if (q.tipo === 'club' && !q.club) return toast('Poné el nombre del club.', 1);
     preguntar(`¿Acreditar ${q.tipo === 'club' ? 'el club ' + q.club : 'una edición del club'} a la cuenta ${q.codigo}? Hacelo solo si ya revisaste el comprobante.`, () => api('/api/admin/manual', q).then(r => { toast(r.err || r.msg, !!r.err); if (r.ok) api('/api/admin/pagos').then(r2 => { if (!r2.err) S.pagos = r2.lista; render() }) })); return }
-  if (a === 'amistoso') { const Lg = rol() === 'jug' ? LJ() : LD(), cid = Lg && clubPropio(Lg); if (cid == null) return toast('Primero necesitás un club.', 1); S.amis = { m: M.amistoso(Lg, cid, Date.now()), t0: Date.now() }; S.view = 'amistoso'; render(); scrollTo(0, 0); return }
+  if (a === 'amistoso') { const Lg = rol() === 'jug' ? LJ() : LD(), cid = Lg && clubPropio(Lg); if (cid == null) return toast('Primero necesitás un club.', 1); const mA = M.amistoso(Lg, cid, Date.now()), yoP = rol() === 'jug' && yo() ? yo().pid : -1; mA.clave = (mA.clave || []).filter(c => c.pid === yoP); S.amis = { m: mA, t0: Date.now() }; S.view = 'amistoso'; render(); scrollTo(0, 0); return }
   if (a === 'amisFin') { S.amis = null; S.view = rol() === 'jug' ? 'inicio' : 'dtclub'; render(); return }
   if (a === 'compartir') { crearImagen(rol() === 'jug' ? LJ() : LD()); return }
   if (a === 'avisosNo') { try { localStorage.setItem('lp_av_no', '1') } catch { } render(); return }
   if (a === 'verRanking') { traerRanking(); return }
   if (a === 'invitar') { const t = `¿Jugador o DT? ⚽ Sumate a La Plantilla, el juego de fútbol con partidos en vivo todos los días. Entrá con mi link y los dos ganamos un premio:`; if (navigator.share) { navigator.share({ text: t, url: linkInvitar() }).catch(() => { }) } else { (navigator.clipboard ? navigator.clipboard.writeText(t + ' ' + linkInvitar()) : Promise.reject()).then(() => toast('Copiado: pegalo en WhatsApp.'), () => toast(linkInvitar())) } return }
   if (a === 'copiarInvitar') { (navigator.clipboard ? navigator.clipboard.writeText(linkInvitar()) : Promise.reject()).then(() => toast('Link copiado.'), () => toast(linkInvitar())); return }
+  if (a === 'cambiarSueno') { S.elegirSueno = !S.elegirSueno; render(); return }
+  if (a === 'momCerrar') { cerrarMomento(); return }
+  if (a === 'momCompartir') { imagenMomento(); return }
   if (a === 'sugerir') { const t = (S.sgtxt || '').trim(); if (t.length < 3) return toast('Escribí tu sugerencia.', 1); b.disabled = true; api('/api/sugerencia', { txt: t }).then(r => { if (r.err) toast(r.err, 1); else { S.sgtxt = ''; toast(r.msg); if (S.sug) S.sug = null } render() }); return }
   if (a === 'verSug') { api('/api/sugerencias').then(r => { if (r.err) toast(r.err, 1); else S.sug = r.lista; render() }); return }
   if (a === 'borrarSug') { preguntar('¿Borrar esta sugerencia?', () => api('/api/sugerencias/borrar', { id: +b.dataset.id }).then(() => { S.sug = (S.sug || []).filter(x => x.id !== +b.dataset.id); render() })); return }

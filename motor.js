@@ -220,6 +220,7 @@ function crearJugador(L, uid, d) {
     atr, en: 100, plata: 1000, sueldo: 0, it: { pre: [] }, ult: proxima(L), ue: -1, contrato: { hasta: L.temp }, banco: 0, libre: 0, hoy: null, mas: 0, est: { pj: 0, g: 0, as: 0, cal: 0, fig: 0 }, hist: [], ofertas: [], tit: 0, alta: L.total, bot: !!d.bot
   };
   // El club: el que la persona eligió entre sus 3 ofertas iniciales (si no eligió, el primero).
+  h.sueno = SUENOS[d.sueno] ? d.sueno : 'primera'; h.fama = 0; h.hitos = [];
   const ofs = ofertasIniciales(L, uid, d.pos), elegida = ofs.find(o => o.c === +d.club) || ofs[0];
   const cid = elegida.c, c = L.clubs[cid], dv = c.dv;
   const p = { id: L.pl.length, n: nombre, pos: d.pos, ov: NIVEL_INICIAL, c: cid, les: 0, g: 0, as: 0, h: uid };
@@ -240,6 +241,8 @@ function accion(L, uid, a) {
   const h = L.hum[uid]; if (!h) return { err: 'No tenés jugador.' };
   const p = L.pl[h.pid], nx = proxima(L), t = a && a.t;
   const hecho = h.hoy && h.hoy.n === nx;
+  if (t === 'sueno') { if (!SUENOS[a.s]) return { err: 'Elegí un sueño.' }; h.sueno = a.s; return { ok: 1, msg: `Tu sueño: ${SUENOS[a.s].n.toLowerCase()}. ¡A por él!` } }
+  if (t === 'clave') return claveJugador(L, h, a.op);
   if (t === 'entrenar') {
     if (L.medio) return { err: 'Se está jugando la fecha: podés entrenar cuando termine el partido.' };
     if (hecho) return { err: 'Ya hiciste tu actividad de hoy. Mañana podés de nuevo.' };
@@ -316,7 +319,7 @@ function transferir(L, h, o) {
   nueva.pl.push(p.id); p.c = nueva.id; ponerDorsal(L, h, nueva);
   h.sueldo = o.s; h.ofertas = []; h.contrato = { hasta: L.temp + (o.anios || 1) - 1 }; h.libre = 0; h.banco = 0;
   h.hist.push({ n: L.total, temp: L.temp, t: `Pasó de ${vieja.n} a ${nueva.n} (${DIVS[nueva.dv]})${o.libre ? ' con el pase libre' : ''}${cla ? `, con una cláusula de ${cla}` : ''}.` });
-  noticia(L, `Pase: ${h.nombre} deja ${vieja.n} y firma con ${nueva.n}.`, h.uid);
+  noticia(L, `Pase: ${h.nombre} deja ${vieja.n} y firma con ${nueva.n}.`, h.uid); h.enClub = null; if (nueva.dv < vieja.dv) hito(L, h, 'firma', `¡Firmaste con un club más grande!`, `${nueva.n} · ${DIVS[nueva.dv]}`, 1);
   if (o.dt) noticia(L, `${h.nombre} aceptó tu oferta y ya es jugador de ${nueva.n}.`, o.dt);
   if (vieja.dt) noticia(L, `${h.nombre} se fue de ${vieja.n} a ${nueva.n}${cla ? ` (la caja cobró la cláusula de ${cla})` : ''}.`, vieja.dt);
   return { ok: 1, msg: `¡Firmaste con ${nueva.n}! Nuevo sueldo: ${o.s} por fecha.` };
@@ -746,6 +749,100 @@ function avisosEnVivo(L, half) {
   });
   return out;
 }
+// ===================== Momento clave =====================
+// En el primer tiempo, a cada persona que juega le toca (casi siempre) una jugada para decidir ella: atacando (MED y DEL)
+// o defendiendo (DEF y ARQ). Se decide mientras se ve el partido; si no decide, elige la máquina antes del segundo tiempo.
+const CLAVE_OP = {
+  ata: { ang: { n: '🎯 Al ángulo', d: 'difícil · golazo', p: .30, k: 1.6 }, cru: { n: '↘️ Cruzado, abajo', d: 'más seguro', p: .42, k: 1 }, pas: { n: '🤝 Pasarla', d: 'asistencia', p: .38, k: .6 } },
+  arq: { izq: { n: '⬅️ Tirarme a la izquierda', d: 'adivinar', p: .5, k: 1.3 }, der: { n: '➡️ Tirarme a la derecha', d: 'adivinar', p: .5, k: 1.3 }, esp: { n: '🧍 Esperar parado', d: 'seguro', p: .45, k: 1 } },
+  def: { bar: { n: '🦵 Barrerlo', d: 'arriesgado', p: .6, k: 1.3 }, ant: { n: '⚡ Anticipar', d: 'rápido', p: .5, k: 1.2 }, aco: { n: '🛡️ Acompañarlo', d: 'seguro', p: .55, k: .8 } }
+};
+const CLAVE_TXT = { ata: '¡Te la filtraron y quedaste mano a mano con el arquero!', arq: '¡Se escapó el delantero rival y queda solo frente a vos!', def: '¡El 9 rival te encara en el área!' };
+const claveTipo = p => p.pos === 'ARQ' ? 'arq' : p.pos === 'DEF' ? 'def' : 'ata';
+function prepararClaves(L, m, r) {
+  m.clave = []; const usados = new Set();
+  for (let s = 0; s < 2; s++) m.xi[s].forEach(i => { const p = L.pl[i]; if (!p.h || r() > .85) return;
+    let mm = 8 + Math.floor(r() * 33); while (usados.has(mm)) mm++; usados.add(mm);
+    if (m.exp && m.exp[s][i] != null && m.exp[s][i] <= mm) return; m.clave.push({ pid: i, s, min: mm, tipo: claveTipo(p), res: null }) });
+}
+function resolverClave(L, m, c, op, r) {
+  const O = CLAVE_OP[c.tipo], auto = !O[op]; if (auto) op = c.tipo === 'ata' ? 'cru' : c.tipo === 'arq' ? 'esp' : 'aco';
+  const o = O[op], p = L.pl[c.pid], s = c.s, riv = m.xi[1 - s].map(i => L.pl[i]), prom = riv.length ? riv.reduce((a, x) => a + nivelEf(L, x), 0) / riv.length : 50;
+  const dif = (nivelEf(L, p) - prom) / 100, ok = r() < cl(o.p + dif * o.k, .12, .85), st = m.st;
+  const mejor = (lista, pos) => lista.filter(x => pos.includes(x.pos)).sort((a, b) => nivelEf(L, b) - nivelEf(L, a))[0] || lista[0];
+  const gol = (lado, sc, as) => { m.ev.push([c.min, 'gol', lado, sc, as]); m.g[lado]++; st.g[sc] = (st.g[sc] || 0) + 1; if (as != null) st.as[as] = (st.as[as] || 0) + 1 };
+  let txt;
+  if (c.tipo === 'ata') {
+    const comp = m.xi[s].filter(i => i !== c.pid).map(i => L.pl[i]), arq = (riv.find(x => x.pos === 'ARQ') || riv[0] || {}).id;
+    if (op === 'pas') { const q = mejor(comp, ['DEL', 'MED']); if (ok && q) { gol(s, q.id, p.id); txt = `la pasó y ${q.n} la empujó: ¡GOL!` } else { m.ev.push([c.min, 'afu', s, q ? q.id : p.id]); txt = 'la pasó pero se perdió la jugada' } }
+    else if (ok) { gol(s, p.id, null); txt = op === 'ang' ? 'la clavó en el ángulo: ¡GOLAZO!' : 'definió cruzado: ¡GOL!' }
+    else if (op === 'ang' && r() < .5) { m.ev.push([c.min, r() < .4 ? 'pal' : 'afu', s, p.id]); txt = 'le pegó al ángulo… ¡no entró!' }
+    else { m.ev.push([c.min, 'ata', s, p.id, arq]); if (arq != null) st.ata[arq] = (st.ata[arq] || 0) + 1; txt = 'se lo atajó el arquero' }
+  } else {
+    const rival = mejor(riv, ['DEL', 'MED']);
+    if (ok) { if (c.tipo === 'arq') { m.ev.push([c.min, 'ata', 1 - s, rival ? rival.id : p.id, p.id]); st.ata[p.id] = (st.ata[p.id] || 0) + 1; txt = '¡LA ATAJÓ! Salvó a su equipo' } else { m.ev.push([c.min, 'qui', s, p.id, rival ? rival.id : null]); txt = '¡cruce salvador! Le sacó la pelota' } }
+    else if (c.tipo === 'def' && op === 'bar' && r() < .5) { const am = m.ama && m.ama[s]; if (am && am[p.id]) { m.ev.push([c.min, 'roja', s, p.id, 0]); m.exp[s][p.id] = c.min; m.xi[s] = m.xi[s].filter(i => i !== p.id); txt = 'llegó tarde: ¡segunda amarilla y roja!' } else { if (am) am[p.id] = c.min; m.ev.push([c.min, 'ama', s, p.id]); txt = 'llegó tarde: amarilla, pero no pasó nada' } }
+    else if (rival) { gol(1 - s, rival.id, null); txt = c.tipo === 'arq' ? 'no llegó: gol del rival' : 'lo pasó y fue gol del rival' }
+    else txt = 'la jugada se perdió';
+  }
+  c.res = { op, ok: ok ? 1 : 0, auto: auto ? 1 : 0, txt };
+  m.ev.push([c.min, 'clv', s, p.id, ok ? 1 : 0, op]);
+  m.ev.sort((x, y) => x[0] - y[0] || (x[1] === 'clv' ? -1 : y[1] === 'clv' ? 1 : x[1] === 'gol' ? -1 : 1));
+  return c.res;
+}
+// La persona decide su momento clave (se puede mientras se juega el primer tiempo).
+function claveJugador(L, h, op) {
+  if (!L.medio || !L.ult) return { err: 'No hay ningún partido en juego.' };
+  const m = L.ult.partidos.find(x => (x.clave || []).some(c => c.pid === h.pid)); const c = m && m.clave.find(x => x.pid === h.pid);
+  if (!c) return { err: 'Hoy no tuviste momento clave.' }; if (c.res) return { err: 'Esa jugada ya se decidió.' };
+  if (!CLAVE_OP[c.tipo][op]) return { err: 'Elegí una opción.' };
+  const r = resolverClave(L, m, c, op, rng(L.seed, 'clv', L.temp, L.ult.k, m.d, m.i, h.uid, op)); return { ok: 1, msg: `Momento clave: ${r.txt}` };
+}
+// ===================== Camino a la cima: sueño, fama, sponsors e hitos =====================
+const SUENOS = { primera: { n: 'Jugar en Primera', e: '🏟️' }, selec: { n: 'Ir a la Selección', e: '🌎' }, botin: { n: 'Ser el goleador de la temporada', e: '👟' }, idolo: { n: 'Ser ídolo de mi club', e: '🏆' } };
+const FAMA_NIV = [[0, 'Promesa'], [1500, 'Conocido en el barrio'], [6000, 'Figura del ascenso'], [20000, 'Figura nacional'], [60000, 'Estrella'], [150000, 'Leyenda']];
+const famaNivel = f => { let i = 0; FAMA_NIV.forEach(([m], k) => { if ((f || 0) >= m) i = k }); return i };
+// Sponsors personales (inventados): se activan solos con la fama y pagan por fecha (plata del juego). Algunos, solo si jugaste.
+const SPONSORS = [
+  { id: 's1', n: 'Pibe Veloz Botines', lg: 'PV', col: '#ffd23f', min: 1500, p: 300 },
+  { id: 's2', n: 'Agua Zonda', lg: 'AZ', col: '#6cb8ff', min: 4000, p: 500, jugar: 1 },
+  { id: 's3', n: 'Potrero Ropa Deportiva', lg: 'PR', col: '#6fdc95', min: 12000, p: 1200 },
+  { id: 's4', n: 'Bebida Arrebato', lg: 'BA', col: '#ff6b5e', min: 30000, p: 3000, jugar: 1 },
+  { id: 's5', n: 'Celulares Cóndor', lg: 'CC', col: '#c9a0ff', min: 80000, p: 8000 }
+];
+const FAMA_DIV = [4, 2, 1.3, 1], IDOLO_PJ = 80;
+// Los momentos que se festejan a pantalla completa (los demás van solo a "Mi historia").
+const MOMENTOS = ['botin', 'debut', 'gol1', 'hat', 'goles', 'primera', 'asc', 'camp', 'selec', 'exterior', 'firma', 'idolo', 'sueno', 'fama'];
+const UNICOS = ['debut', 'gol1', 'primera', 'idolo'];
+function hito(L, h, k, t, sub, oculto) {
+  h.hitos = h.hitos || []; if (UNICOS.includes(k) && h.hitos.some(x => x.k === k)) return;
+  const n = L.medio ? L.total + 1 : L.total; // durante el cierre de la fecha todavía no se sumó
+  h.hitos.push({ id: `${k}-${L.temp}-${n}-${h.hitos.length}`, k, n, temp: L.temp, t, sub: sub || '', o: oculto ? 1 : 0 });
+  if (h.hitos.length > 120) h.hitos = h.hitos.slice(-120);
+  // ¿Se cumplió el sueño?
+  const sue = { primera: 'primera', selec: 'selec', botin: 'botin', idolo: 'idolo' }[h.sueno];
+  if (sue === k) { const S0 = SUENOS[h.sueno]; h.suenos = (h.suenos || []).concat(h.sueno); h.sueno = null; h.hitos.push({ id: `sueno-${L.temp}-${L.total}-${h.hitos.length}`, k: 'sueno', n: L.total, temp: L.temp, t: `¡Cumpliste tu sueño: ${S0.n.toLowerCase()}!`, sub: 'Elegí tu próximo sueño en Mi jugador.' }); noticia(L, `🌟 ¡Cumpliste tu sueño: ${S0.n.toLowerCase()}! Elegí el próximo.`, h.uid) }
+}
+// Después de cada fecha: fama, sponsors e hitos de la persona (j = [partido, lado] si jugó).
+function carrera(L, h, j) {
+  const p = L.pl[h.pid], c = L.clubs[p.c], antes = h.fama || 0; let f = 0;
+  if (j) {
+    const [m, s] = j, gf = s ? m.ga : m.gh, gc = s ? m.gh : m.ga, g = m.st.g[p.id] || 0, as = m.st.as[p.id] || 0, rival = L.clubs[s ? m.h : m.a];
+    f = 20 + g * 100 + as * 50 + (m.fig === p.id ? 200 : 0) + (gf > gc ? 30 : 0) + (gf > gc && esClasico(L, m.h, m.a) ? 120 : 0);
+    if (h.est.pj === 1) hito(L, h, 'debut', `Debut profesional en ${DIVS[c.dv]}`, `${c.n} vs ${rival.n}`);
+    if (g && h.est.g === g) hito(L, h, 'gol1', '¡Tu primer gol!', `${c.n} ${gf}-${gc} ${rival.n}`);
+    if (g >= 3) hito(L, h, 'hat', `¡Hat-trick! ${g} goles en un partido`, `${c.n} ${gf}-${gc} ${rival.n}`);
+    [50, 100, 200, 300].forEach(x => { if (h.est.g >= x && h.est.g - g < x) hito(L, h, 'goles', `Gol número ${x}`, `${c.n} vs ${rival.n}`) });
+    if (c.dv === 0) hito(L, h, 'primera', '¡Tu primer partido en Primera!', `${c.n} vs ${rival.n}`);
+    if (!h.enClub || h.enClub.c !== c.id) h.enClub = { c: c.id, pj: 0 }; h.enClub.pj++;
+    if (h.enClub.pj === IDOLO_PJ) hito(L, h, 'idolo', `Ídolo de ${c.n}`, `${IDOLO_PJ} partidos con la camiseta`);
+  } else f = -Math.round(antes * .01);
+  h.fama = Math.max(0, antes + Math.round(f * FAMA_DIV[c.dv]));
+  const na = famaNivel(antes), nn = famaNivel(h.fama); if (nn > na) hito(L, h, 'fama', `Ahora sos: ${FAMA_NIV[nn][1]}`, `${h.fama.toLocaleString('es-AR')} seguidores`);
+  // Sponsors: pagan por fecha y se avisa cuando se suma uno nuevo.
+  let pago = 0; SPONSORS.forEach(sp => { if (h.fama < sp.min) return; if (antes < sp.min) noticia(L, `🤝 Nuevo sponsor: ${sp.n} te paga ${sp.p} por fecha${sp.jugar ? ' (cuando jugás)' : ''}.`, h.uid); if (!sp.jugar || j) pago += sp.p });
+  if (pago) { h.plata += pago; if (h.ultimo) { h.ultimo.premio += pago; h.ultimo.det.push(`sponsors ${pago}`) } }
+}
 // Amistoso de práctica: un partido entero contra un club de la misma división, sin tocar la liga (no cuenta para nada).
 // Las personas del club juegan siempre (aunque no hayan entrenado), así ven cómo es un partido.
 function amistoso(L, cid, n) {
@@ -754,7 +851,7 @@ function amistoso(L, cid, n) {
     const q = m.xi[0].filter(i => !L.pl[i].h && L.pl[i].pos === p.pos).sort((x, y) => L.pl[x].ov - L.pl[y].ov)[0]; if (q == null) return;
     ['xi', 'tit', 'jug'].forEach(k => { const j = m[k][0].indexOf(q); if (j >= 0) m[k][0][j] = p.id }); m.ps[0][p.id] = m.ps[0][q] || p.pos; delete m.ps[0][q];
   });
-  mitad(L, m, 1, r); mitad(L, m, 2, r); calificar(L, m, r); return m;
+  mitad(L, m, 1, r); prepararClaves(L, m, r); m.clave = m.clave.filter(c => c.s === 0); mitad(L, m, 2, r); calificar(L, m, r); return m;
 }
 // Calendario todos contra todos (ida y vuelta).
 function fixture(n) {
@@ -785,7 +882,7 @@ function jugarFecha(L, t, vel, t2) {
   L.pl.forEach(p => { if (p.les > 0) p.les--; if (p.sus > 0) p.sus-- });
   const partidos = [];
   for (let d = 0; d < DIVS.length; d++) partidosDe(L, d, k).forEach(([h, a], i) => {
-    const m = iniciar(L, h, a); m.d = d; m.i = i; mitad(L, m, 1, rng(L.seed, 'm', L.temp, k, d, i, 1)); partidos.push(m);
+    const m = iniciar(L, h, a); m.d = d; m.i = i; mitad(L, m, 1, rng(L.seed, 'm', L.temp, k, d, i, 1)); prepararClaves(L, m, rng(L.seed, 'clave', L.temp, k, d, i)); partidos.push(m);
   });
   L.medio = 1;
   L.ult = { n, temp: L.temp, k, t: t || 0, vel: vel || 6000, t2: t2 || (t || 0) + 10 * 60000, ht: 1, partidos };
@@ -795,6 +892,8 @@ function jugarFecha(L, t, vel, t2) {
 function segundoTiempo(L) {
   if (!L.medio) return null;
   const u = L.ult, k = u.k, n = u.n, partidos = u.partidos;
+  // Momentos clave que nadie decidió: decide la máquina (antes del segundo tiempo).
+  partidos.forEach(m => (m.clave || []).forEach((c, j) => { if (!c.res) resolverClave(L, m, c, 'auto', rng(L.seed, 'clv', L.temp, k, m.d, m.i, j)) }));
   partidos.forEach(m => { cambiosET(L, m); const r = rng(L.seed, 'm', L.temp, k, m.d, m.i, 2); mitad(L, m, 2, r); calificar(L, m, r) });
   partidos.forEach(m => {
     L.res[m.d].push([k, m.h, m.a, m.gh, m.ga]);
@@ -830,6 +929,7 @@ function segundoTiempo(L) {
     ['ent', 'nut', 'rep'].forEach(cat => { const id = h.it[cat]; if (!id) return; const it = TX[id]; if (h.plata >= it.p) { h.plata -= it.p; gastos += it.p } else { delete h.it[cat]; noticia(L, `No te alcanzó la plata y se canceló: ${it.n}.`, h.uid) } });
     h.en = Math.min(100, h.en + 15);
     h.ultimo = { n, jugo: !!j, premio, det, gastos, sueldo: h.sueldo, les: p.les > 0 };
+    carrera(L, h, j);
     // Novedad con cómo jugó (o por qué no jugó).
     const mm = j ? j[0] : partidos.find(x => x.h === p.c || x.a === p.c);
     if (mm) {
@@ -935,7 +1035,7 @@ function llegarPais(L, pack, o, vuelve) {
   if (vuelve) return { ok: 1 };
   h.sueldo = o.s; h.ofertas = []; h.contrato = { hasta: L.temp }; h.libre = 0; h.banco = 0;
   h.hist.push({ n: L.total, temp: L.temp, t: `Pase al exterior: de ${pack.de} (${PX[pack.dco].n}) a ${c.n} (${PX[L.co].n}, ${DIVS[c.dv]})${pack.cla ? `, con una cláusula de ${pack.cla}` : ''}.` });
-  noticia(L, `Llega del exterior: ${h.nombre} firma con ${c.n}.`, h.uid);
+  noticia(L, `Llega del exterior: ${h.nombre} firma con ${c.n}.`, h.uid); h.enClub = null; hito(L, h, 'exterior', `¡Te vas al exterior!`, `${c.n} · ${PX[L.co].f} ${PX[L.co].n} · ${DIVS[c.dv]}`, 1);
   return { ok: 1, msg: `¡Firmaste con ${c.n} (${PX[L.co].f} ${PX[L.co].n})! Nuevo sueldo: ${o.s} por fecha.` };
 }
 
@@ -1014,7 +1114,7 @@ function premiosTemporada(L) {
     const ideal = idealTemporada(L, d);
     out.push({ d, gol: gol ? { i: gol.id, g: gol.g } : null, mejor: mej ? { i: mej.id, v: r2(mej.cal / mej.pj) } : null, ideal });
     const dar = (p, txt) => { if (!p || !p.h) return; const h = L.hum[p.h]; (h.premios = h.premios || []).push({ temp: L.temp, d, t: txt }); h.hist.push({ n: L.total, temp: L.temp, t: `🏅 ${txt} de ${DIVS[d]}.` }); noticia(L, `🏅 ¡Ganaste un premio de la temporada: ${txt} de ${DIVS[d]}!`, h.uid) };
-    if (gol) { dar(gol, `Goleador (${gol.g} goles)`); noticia(L, `🏅 Goleador de ${DIVS[d]}: ${gol.n} (${L.clubs[gol.c].n}) con ${gol.g} goles.`) }
+    if (gol) { dar(gol, `Goleador (${gol.g} goles)`); if (gol.h) hito(L, L.hum[gol.h], 'botin', `¡Goleador de ${DIVS[d]}!`, `${gol.g} goles · temporada ${L.temp}`, 1); noticia(L, `🏅 Goleador de ${DIVS[d]}: ${gol.n} (${L.clubs[gol.c].n}) con ${gol.g} goles.`) }
     if (mej) { dar(mej, 'Mejor jugador'); noticia(L, `🏅 Mejor jugador de ${DIVS[d]}: ${mej.n} (${L.clubs[mej.c].n}).`) }
     ideal.forEach(x => dar(L.pl[x.i], 'Equipo ideal'));
   });
@@ -1056,7 +1156,7 @@ function aplicarCopaSel(L, res, xi, nivel) {
   L.selec = { temp, xi, nivel, clasif, log: res.log, campeon: res.campeon };
   noticia(L, `🌎 Copa de Selecciones (temporada ${temp}): campeón ${PX[res.campeon].n}.${clasif ? '' : ` ${PX[L.co].n} no clasificó.`}`);
   xi.forEach(i => { const p = L.pl[i]; if (!p.h) return; const h = L.hum[p.h]; h.convoc = (h.convoc || 0) + 1;
-    h.hist.push({ n: L.total, temp, t: `🌎 Convocado a la selección de ${PX[L.co].n}.` }); noticia(L, `🌎 ¡Te convocaron a la selección de ${PX[L.co].n} para la Copa de Selecciones!`, h.uid);
+    h.hist.push({ n: L.total, temp, t: `🌎 Convocado a la selección de ${PX[L.co].n}.` }); hito(L, h, 'selec', `¡Convocado a la Selección de ${PX[L.co].n}!`, `Copa de Selecciones · temporada ${temp}`, 1); noticia(L, `🌎 ¡Te convocaron a la selección de ${PX[L.co].n} para la Copa de Selecciones!`, h.uid);
     if (camp) { h.tit++; h.hist.push({ n: L.total, temp, t: `🏆 Campeón de la Copa de Selecciones con ${PX[L.co].n}.` }) } });
 }
 function copaSelecciones(ligas, temp) {
@@ -1072,6 +1172,7 @@ function finTemporada(L) {
   const camp = T.map(t => t[0].id); L.camp.push({ temp: L.temp, c: camp });
   camp.forEach((id, d) => { const cc = L.clubs[id]; if (cc.dt) { const D = L.dts[cc.dt]; cc.caja += PREMIO_CAMP[d]; D.tit++; D.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${cc.n} (premio de ${PREMIO_CAMP[d]} para la caja).` }) } });
   camp.forEach((id, d) => { noticia(L, `🏆 ${L.clubs[id].n} salió campeón de ${DIVS[d]} (temporada ${L.temp}).`); L.clubs[id].pl.forEach(i => { const p = L.pl[i]; if (p.h) { const h = L.hum[p.h]; h.tit++; h.hist.push({ n: L.total, temp: L.temp, t: `🏆 Campeón de ${DIVS[d]} con ${L.clubs[id].n}.` }) } }) });
+  Object.values(L.hum).forEach(h => { const c = L.clubs[L.pl[h.pid].c], t = T[c.dv], i = t.findIndex(x => x.id === c.id); if (i === 0) hito(L, h, 'camp', `¡Campeón de ${DIVS[c.dv]}!`, `${c.n} · temporada ${L.temp}`, 1); if (c.dv > 0 && i < SUBEN) hito(L, h, 'asc', `¡Ascenso a ${DIVS[c.dv - 1]}!`, `${c.n} · temporada ${L.temp}`, 1) });
   const nuevos = L.divs.map(ids => ids.slice());
   for (let d = 0; d < DIVS.length - 1; d++) {
     const bajan = T[d].slice(-SUBEN).map(x => x.id), suben = T[d + 1].slice(0, SUBEN).map(x => x.id);
@@ -1112,6 +1213,7 @@ function censurar(txt) {
 const tieneLink = txt => /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|ar|org|io|gg|xyz|me|ly|link|app|site|online|br|mx|co|cl|uy)\b)/i.test(String(txt || ''));
 
 const API = {
+  SUENOS, FAMA_NIV, famaNivel, SPONSORS, MOMENTOS, CLAVE_OP, CLAVE_TXT, resolverClave, calificar,
   PREMIO_INVITAR, premioInvitar, invitadoListo, rankingLiga, avisosEnVivo, amistoso, darEdicion, quitarClub, censurar, tieneLink, OFERTAS_K, resumenMercado, salirPais, puedeLlegar, llegarPais,
   VERSION: 2, PUNTOS_INICIO, NIVEL_INICIAL, DAY, PAISES, PX, DIVS, NCLUB, NFECHAS, MITAD, SUBEN, POS, POSN, FORM, ATR, TIENDA, TX, MEDIA,
   rng, enCondiciones, crearLiga, crearJugador, ofertasIniciales, accion, esClasico, rivales, COPA_FECHAS, COPA_ANTES, COPA_RONDAS, copaToca, copaPares, jugarCopa, iniciarCopa, ESPEC, ESP_NIVEL, espLibres, OBJ_TXT, RACHA, EQUIPO_MIN, idealTemporada, copaSelecciones, copaSeleccionesCalc, aplicarCopaSel, seleccion, alineacion, simular, jugarFecha, segundoTiempo, jugarFechaCompleta, tabla, partidosDe, nivel, nivelEf, ganancia, gasto, recupera,
