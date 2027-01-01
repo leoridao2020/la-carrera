@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Historia: la Selección busca jugadores</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1080px;height:1920px;overflow:hidden;font-family:Barlow,sans-serif;color:#f4f2e8;background:#06190f}
+.h{position:relative;width:1080px;height:1920px;overflow:hidden;
+  background:radial-gradient(900px 700px at 50% 38%,#1d6a4a 0%,#0e3a29 45%,#06190f 100%)}
+/* rayos celestes de fondo */
+.rayos{position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 40%,rgba(116,192,255,.10) 0 6deg,transparent 6deg 18deg);mask:radial-gradient(circle at 50% 40%,#000 20%,transparent 70%)}
+/* líneas de cancha abajo */
+.cancha{position:absolute;left:-60px;right:-60px;bottom:-260px;height:760px;border:6px solid rgba(255,255,255,.10);border-radius:50% 50% 0 0/30% 30% 0 0}
+.cancha::after{content:"";position:absolute;left:50%;top:-6px;width:6px;height:100%;background:rgba(255,255,255,.08)}
+.logo{position:absolute;top:165px;width:100%;text-align:center;font-family:"Barlow Condensed";font-weight:700;font-size:64px;letter-spacing:1px}
+.logo b{color:#ffd23f}
+.chip{position:absolute;top:255px;left:50%;transform:translateX(-50%);background:#74c0ff;color:#06190f;font-weight:800;font-family:"Barlow Condensed";font-size:40px;letter-spacing:4px;padding:10px 34px;border-radius:99px;white-space:nowrap;box-shadow:0 8px 30px rgba(116,192,255,.35)}
+.tit{position:absolute;top:345px;width:100%;text-align:center;font-family:"Barlow Condensed";font-weight:800;line-height:.92;text-transform:uppercase}
+.tit .a{font-size:92px;color:#f4f2e8}
+.tit .b{font-size:138px;color:#74c0ff;text-shadow:0 6px 0 #0b3a63,0 14px 40px rgba(0,0,0,.45)}
+.tit .c{font-size:118px;color:#ffd23f;text-shadow:0 6px 0 #6b5300,0 14px 40px rgba(0,0,0,.45)}
+.sub{position:absolute;top:815px;width:100%;text-align:center;font-size:44px;font-weight:600;line-height:1.25;padding:0 90px}
+.sub b{color:#ffd23f}
+.cam{position:absolute;top:945px;left:50%;transform:translateX(-50%)}
+.pasos{position:absolute;top:1282px;left:90px;right:90px;display:grid;gap:14px}
+.paso{display:flex;align-items:center;gap:22px;background:rgba(5,21,15,.72);border:2px solid rgba(255,255,255,.14);border-radius:24px;padding:14px 24px;font-size:34px;font-weight:600}
+.paso i{flex:none;width:58px;height:58px;border-radius:50%;background:#ffd23f;color:#06190f;font-style:normal;font-family:"Barlow Condensed";font-weight:800;font-size:42px;display:grid;place-items:center}
+.cta{position:absolute;top:1605px;left:90px;right:90px;text-align:center;background:#ffd23f;color:#1a1a0a;border-radius:26px;padding:20px 10px 16px;font-family:"Barlow Condensed";font-weight:800;font-size:58px;line-height:1;box-shadow:0 12px 40px rgba(255,210,63,.35)}
+.cta small{display:block;font-family:Barlow;font-weight:600;font-size:28px;margin-top:6px;color:#3a3510}
+</style>
+</head>
+<body>
+<div class="h">
+  <div class="rayos"></div>
+  <div class="cancha"></div>
+  <div class="logo">La <b>Plantilla</b></div>
+  <div class="chip">🇦🇷 CONVOCATORIA ABIERTA</div>
+  <div class="tit">
+    <div class="a">La</div>
+    <div class="b">Selección<br>Argentina</div>
+    <div class="c">busca jugadores</div>
+  </div>
+  <div class="sub">argentinos para la <b>Copa de Selecciones</b><br>del final de temporada</div>
+  <!-- Camiseta albiceleste de espaldas, con "VOS" y el 10 -->
+  <svg class="cam" width="330" height="314" viewBox="0 0 420 400">
+    <defs>
+      <clipPath id="cuerpo"><path d="M120 30 L160 14 Q210 44 260 14 L300 30 L404 92 L370 176 L324 156 L324 384 L96 384 L96 156 L50 176 L16 92 Z"/></clipPath>
+      <filter id="sombra" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity=".5"/></filter>
+    </defs>
+    <g filter="url(#sombra)">
+      <g clip-path="url(#cuerpo)">
+        <rect width="420" height="400" fill="#f4f7fb"/>
+        <rect x="102" width="52" height="400" fill="#74c0ff"/><rect x="184" width="52" height="400" fill="#74c0ff"/><rect x="266" width="52" height="400" fill="#74c0ff"/>
+        <rect x="20" width="52" height="400" fill="#74c0ff"/><rect x="348" width="52" height="400" fill="#74c0ff"/>
+      </g>
+      <path d="M120 30 L160 14 Q210 44 260 14 L300 30 L404 92 L370 176 L324 156 L324 384 L96 384 L96 156 L50 176 L16 92 Z" fill="none" stroke="#0b3a63" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M160 14 Q210 44 260 14" fill="none" stroke="#0b3a63" stroke-width="8"/>
+    </g>
+    <text x="210" y="118" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="62" fill="#0b2a1f" letter-spacing="6">VOS</text>
+    <text x="210" y="300" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="190" fill="#0b2a1f">10</text>
+  </svg>
+  <div class="pasos">
+    <div class="paso"><i>1</i>Creá tu jugador gratis</div>
+    <div class="paso"><i>2</i>Entrená y jugá todas las noches</div>
+    <div class="paso"><i>3</i>Los mejores de cada puesto van a la Selección</div>
+  </div>
+  <div class="cta">Jugá gratis en laplantilla.net.ar<small>Juego de fútbol online · la Selección es dentro del juego</small></div>
+</div>
+</body>
+</html>
